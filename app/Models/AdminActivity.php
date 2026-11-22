@@ -59,6 +59,10 @@ class AdminActivity extends Model
             'expense_category.renamed' => 'Kategori pengeluaran diganti nama',
             'expense_category.deactivated' => 'Kategori pengeluaran dinonaktifkan',
             'expense_category.activated' => 'Kategori pengeluaran diaktifkan',
+            'plan.created' => 'Paket langganan ditambah',
+            'plan.updated' => 'Paket langganan diubah',
+            'plan.deleted' => 'Paket langganan dihapus',
+            'subscription.changed' => 'Paket bisnis diganti',
             default => $this->action,
         };
     }
@@ -67,7 +71,8 @@ class AdminActivity extends Model
     {
         return match ($this->action) {
             'user.deactivated', 'business.suspended', 'expense_category.deactivated' => 'badge-red',
-            'user.activated', 'business.reactivated', 'expense_category.created', 'expense_category.activated' => 'badge-green',
+            'plan.deleted' => 'badge-red',
+            'user.activated', 'business.reactivated', 'expense_category.created', 'expense_category.activated', 'plan.created' => 'badge-green',
             default => 'badge-blue',
         };
     }

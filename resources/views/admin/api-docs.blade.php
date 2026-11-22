@@ -179,6 +179,7 @@ pajak termasuk harga (prices_include_tax = true):
     "business": { "id": 1, "name": "Pabalu Coffee &amp; Kitchen", "currency": "IDR", "timezone": "Asia/Makassar" },
     "role": { "code": "kasir", "label": "Kasir" },
     "permissions": ["pos.use", "orders.view", "kitchen.view"],
+    "subscription": { "plan": "business", "plan_name": "Business", "features": ["menu_variants", "tables", …], "max_outlets": 2, "max_users": 5, "ends_at": "2027-01-31T23:59:59+08:00", "in_grace_period": false },
     "outlets": [ { "id": 1, "code": "KDI", "name": "Outlet Kendari", … } ]
   }
 }</code></pre>
@@ -192,7 +193,7 @@ pajak termasuk harga (prices_include_tax = true):
 
       <div class="ep">
         <div class="ep-head"><span class="method get">GET</span><span class="path">/me</span></div>
-        <p>Profil yang sama dengan <code>data</code> pada login. Panggil saat aplikasi dibuka untuk memeriksa token dan memuat ulang izin. Izin <code>transactions.approve</code> berarti boleh memberi diskon, membatalkan pesanan, dan menghapus item.</p>
+        <p>Profil yang sama dengan <code>data</code> pada login. Panggil saat aplikasi dibuka untuk memeriksa token dan memuat ulang izin. Izin <code>transactions.approve</code> berarti boleh memberi diskon, membatalkan pesanan, dan menghapus item. <code>permissions</code> sudah disaring sesuai paket langganan bisnis; <code>subscription.features</code> berisi fitur paket yang terbuka (mis. <code>offline_pos</code>, <code>tables</code>).</p>
       </div>
     </section>
 

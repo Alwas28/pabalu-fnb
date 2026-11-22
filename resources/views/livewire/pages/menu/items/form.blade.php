@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\Feature;
 use App\Models\AuditLog;
 use App\Models\MenuItem;
 use App\Support\Money;
@@ -187,12 +188,16 @@ new #[Layout('layouts.app')] class extends Component
                 : $this->business()->menuItems()->create($data);
 
             $this->syncPhoto($menuItem);
-            $this->syncVariants($menuItem);
 
-            $menuItem->modifierGroups()->sync(collect($this->modifierGroupIds)
-                ->values()
-                ->mapWithKeys(fn ($id, $index) => [(int) $id => ['sort_order' => $index]])
-                ->all());
+            // Tanpa fitur varian & modifier di paket, varian/modifier yang sudah ada dibiarkan apa adanya.
+            if ($this->business()->hasFeature(Feature::MenuVariants)) {
+                $this->syncVariants($menuItem);
+
+                $menuItem->modifierGroups()->sync(collect($this->modifierGroupIds)
+                    ->values()
+                    ->mapWithKeys(fn ($id, $index) => [(int) $id => ['sort_order' => $index]])
+                    ->all());
+            }
 
             $this->syncOutlets($menuItem);
 
@@ -375,6 +380,7 @@ new #[Layout('layouts.app')] class extends Component
     </div>
 
     {{-- ── Varian ── --}}
+    @feature('menu_variants')
     <div class="card animate-fadeUp d1">
         <div class="card-header">
             <div>
@@ -431,6 +437,10 @@ new #[Layout('layouts.app')] class extends Component
     </div>
 
     {{-- ── Per outlet ── --}}
+    @else
+        <x-feature-locked :feature="\App\Enums\Feature::MenuVariants" class="d1" />
+    @endfeature
+
     <div class="card overflow-hidden animate-fadeUp d3">
         <div class="card-header">
             <div>

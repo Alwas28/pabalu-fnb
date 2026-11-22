@@ -1,9 +1,12 @@
 <?php
 
+use App\Enums\Feature;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Models\AdminActivity;
 use App\Models\Business;
+use App\Models\Plan;
+use App\Models\Subscription;
 use App\Models\User;
 use App\Support\Admin\PlatformAdmin;
 use App\Support\Money;
@@ -19,6 +22,16 @@ new #[Layout('layouts.admin')] class extends Component
     public string $reason = '';
 
     public ?int $targetUserId = null;
+
+    // Form ganti paket langganan
+    public string $planId = '';
+    public string $billingCycle = '';
+    public string $endsAt = '';
+    /** @var list<string> */
+    public array $extraFeatures = [];
+    public string $maxOutletsOverride = '';
+    public string $maxUsersOverride = '';
+    public string $planNotes = '';
 
     public function mount(Business $business): void
     {
@@ -66,6 +79,60 @@ new #[Layout('layouts.admin')] class extends Component
                 ->where(fn ($q) => $q->where('subject_type', $this->business->getMorphClass())->where('subject_id', $this->business->id))
                 ->orWhere(fn ($q) => $q->where('subject_type', (new User)->getMorphClass())->whereIn('subject_id', $userIds)))
             ->latest('created_at')->latest('id')->limit(10)->get();
+    }
+
+    #[Computed]
+    public function plans()
+    {
+        return Plan::query()->forType($this->business->type())->get();
+    }
+
+    public function openPlan(): void
+    {
+        $subscription = $this->business->subscription;
+
+        $this->resetValidation();
+        $this->planId = (string) ($subscription?->plan_id ?? $this->business->entitlements()->plan?->id ?? '');
+        $this->billingCycle = (string) $subscription?->billing_cycle;
+        $this->endsAt = (string) $subscription?->ends_at?->timezone($this->business->timezone)->toDateString();
+        $this->extraFeatures = $subscription?->extra_features ?? [];
+        $this->maxOutletsOverride = (string) $subscription?->max_outlets_override;
+        $this->maxUsersOverride = (string) $subscription?->max_users_override;
+        $this->planNotes = (string) $subscription?->notes;
+        $this->dispatch('open-modal', name: 'business-plan');
+    }
+
+    /** Pilih paket: isi otomatis tanggal berakhir sesuai siklus tagihan. */
+    public function updatedBillingCycle(string $cycle): void
+    {
+        $this->endsAt = match ($cycle) {
+            'monthly' => now($this->business->timezone)->addMonthNoOverflow()->toDateString(),
+            'yearly' => now($this->business->timezone)->addYearNoOverflow()->toDateString(),
+            default => $this->endsAt,
+        };
+    }
+
+    public function savePlan(PlatformAdmin $admin): void
+    {
+        $result = $admin->assignPlan($this->business, [
+            'plan_id' => $this->planId,
+            'billing_cycle' => $this->billingCycle ?: null,
+            'ends_at' => $this->endsAt ?: null,
+            'extra_features' => $this->extraFeatures,
+            'max_outlets_override' => $this->maxOutletsOverride === '' ? null : $this->maxOutletsOverride,
+            'max_users_override' => $this->maxUsersOverride === '' ? null : $this->maxUsersOverride,
+            'notes' => $this->planNotes ?: null,
+        ]);
+
+        $this->business->refresh()->forgetEntitlements();
+        unset($this->outlets, $this->members, $this->activities);
+
+        $extra = collect(['outlets' => 'outlet', 'users' => 'pengguna'])
+            ->filter(fn ($label, $key) => $result[$key] > 0)
+            ->map(fn ($label, $key) => $result[$key].' '.$label)->join(' & ');
+
+        $this->dispatch('close-modal', name: 'business-plan');
+        $this->dispatch('toast', type: 'success', message: 'Paket diganti ke '.$this->business->entitlements()->planName().($extra ? ". {$extra} dinonaktifkan karena melebihi kuota." : ''));
     }
 
     public function openSuspend(): void
@@ -172,6 +239,43 @@ new #[Layout('layouts.admin')] class extends Component
         <div class="stat-card animate-fadeUp d3"><div class="min-w-0 flex flex-col gap-1"><div class="stat-num">{{ number_format($s['orders_all'], 0, ',', '.') }}</div><div class="stat-label">Total pesanan lunas</div></div></div>
     </div>
 
+
+    @php $ent = $business->entitlements(); $sub = $ent->subscription; @endphp
+    <div class="card animate-fadeUp">
+        <div class="card-header flex-wrap gap-3">
+            <div class="card-title"><i class="fa-solid fa-crown"></i>Paket Langganan</div>
+            <button type="button" wire:click="openPlan" class="btn btn-secondary !py-1.5 !px-3"><i class="fa-solid fa-pen"></i>Ganti Paket</button>
+        </div>
+        <div class="card-body grid gap-4 sm:grid-cols-4 text-[13px]">
+            <div>
+                <div class="text-[11.5px] text-pb-muted">Paket</div>
+                <div class="font-display text-lg font-bold">{{ $ent->planName() }}</div>
+                @if ($ent->inGracePeriod())
+                    <span class="badge badge-amber">Masa tenggang s.d. {{ $sub->graceEndsAt()->timezone($tz)->format('d/m/Y') }}</span>
+                @endif
+            </div>
+            <div>
+                <div class="text-[11.5px] text-pb-muted">Berlaku sampai</div>
+                <div class="font-semibold">{{ $ent->endsAt()?->timezone($tz)->format('d/m/Y') ?? 'Tanpa batas' }}</div>
+                @if ($sub?->billing_cycle)<div class="text-[11.5px] text-pb-muted">{{ Subscription::CYCLES[$sub->billing_cycle] }}</div>@endif
+            </div>
+            <div>
+                <div class="text-[11.5px] text-pb-muted">Outlet aktif</div>
+                <div class="font-semibold">{{ $ent->activeOutletCount() }} / {{ $ent->maxOutlets() ?? '∞' }}</div>
+            </div>
+            <div>
+                <div class="text-[11.5px] text-pb-muted">Pengguna aktif</div>
+                <div class="font-semibold">{{ $ent->activeUserCount() }} / {{ $ent->maxUsers() ?? '∞' }}</div>
+            </div>
+            @if ($sub?->notes || $sub?->extra_features)
+                <div class="sm:col-span-4 text-[12px] text-pb-muted">
+                    @if ($sub->extra_features)<div><b>Fitur tambahan:</b> {{ collect(Feature::fromValues($sub->extra_features))->map->label()->join(', ') }}</div>@endif
+                    @if ($sub->notes)<div><b>Catatan:</b> {{ $sub->notes }}</div>@endif
+                </div>
+            @endif
+        </div>
+    </div>
+
     <div class="card overflow-hidden animate-fadeUp">
         <div class="card-header">
             <div class="card-title"><i class="fa-solid fa-users"></i>Anggota &amp; Owner</div>
@@ -248,6 +352,71 @@ new #[Layout('layouts.admin')] class extends Component
             </div>
         </div>
     </div>
+
+    <x-modal name="business-plan" maxWidth="2xl" focusable>
+        <form wire:submit="savePlan">
+            <div class="px-6 py-5 border-b border-pb-border">
+                <div class="font-display text-base font-bold text-pb-text">Ganti Paket {{ $business->name }}</div>
+                <div class="text-xs text-pb-muted mt-px">Aktifkan setelah pembayaran diverifikasi. Outlet & pengguna di atas kuota paket baru otomatis dinonaktifkan (data tetap utuh).</div>
+            </div>
+            <div class="px-6 py-5 grid gap-4 sm:grid-cols-2 max-h-[65vh] overflow-y-auto">
+                <div class="sm:col-span-2">
+                    <x-input-label for="planId" value="Paket" />
+                    <select wire:model="planId" id="planId" class="f-input" required>
+                        <option value="">Pilih paket…</option>
+                        @foreach ($this->plans as $plan)
+                            <option value="{{ $plan->id }}">{{ $plan->name }}{{ $plan->is_active ? '' : ' (nonaktif)' }} — {{ $plan->custom_pricing ? 'harga khusus' : Money::format($plan->price_monthly).'/bln' }}</option>
+                        @endforeach
+                    </select>
+                    <x-input-error :messages="$errors->get('plan_id')" class="mt-1.5" />
+                </div>
+                <div>
+                    <x-input-label for="billingCycle" value="Siklus tagihan" />
+                    <select wire:model.live="billingCycle" id="billingCycle" class="f-input">
+                        <option value="">— (tanpa tagihan)</option>
+                        @foreach (Subscription::CYCLES as $value => $label)
+                            <option value="{{ $value }}">{{ $label }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div>
+                    <x-input-label for="endsAt" value="Berlaku sampai" />
+                    <input type="date" wire:model="endsAt" id="endsAt" class="f-input">
+                    <p class="f-hint">Kosongkan untuk tanpa batas waktu. Setelah lewat ada masa tenggang {{ Subscription::GRACE_DAYS }} hari, lalu turun ke paket bawaan.</p>
+                    <x-input-error :messages="$errors->get('ends_at')" class="mt-1.5" />
+                </div>
+                <div>
+                    <x-input-label for="maxOutletsOverride" value="Kuota outlet khusus (opsional)" />
+                    <x-text-input wire:model="maxOutletsOverride" id="maxOutletsOverride" type="number" min="1" placeholder="Ikut paket" />
+                    <x-input-error :messages="$errors->get('max_outlets_override')" class="mt-1.5" />
+                </div>
+                <div>
+                    <x-input-label for="maxUsersOverride" value="Kuota pengguna khusus (opsional)" />
+                    <x-text-input wire:model="maxUsersOverride" id="maxUsersOverride" type="number" min="1" placeholder="Ikut paket" />
+                    <x-input-error :messages="$errors->get('max_users_override')" class="mt-1.5" />
+                </div>
+                <div class="sm:col-span-2">
+                    <x-input-label value="Fitur tambahan di luar paket (opsional)" />
+                    <div class="grid gap-1.5 sm:grid-cols-2 mt-1">
+                        @foreach ($business->type()->features() as $feature)
+                            <label class="inline-flex items-center gap-2 text-[12.5px] cursor-pointer">
+                                <input type="checkbox" wire:model="extraFeatures" value="{{ $feature->value }}" class="f-check">
+                                <i class="fa-solid {{ $feature->icon() }} text-pb-muted w-4"></i>{{ $feature->label() }}
+                            </label>
+                        @endforeach
+                    </div>
+                </div>
+                <div class="sm:col-span-2">
+                    <x-input-label for="planNotes" value="Catatan (opsional)" />
+                    <x-text-input wire:model="planNotes" id="planNotes" maxlength="255" placeholder="mis. Transfer BCA 12/12, invoice #INV-001" />
+                </div>
+            </div>
+            <div class="px-6 py-4 border-t border-pb-border flex justify-end gap-2.5">
+                <x-secondary-button x-on:click="$dispatch('close')">Batal</x-secondary-button>
+                <x-primary-button wire:loading.attr="disabled" wire:target="savePlan"><i class="fa-solid fa-check"></i>Simpan Paket</x-primary-button>
+            </div>
+        </form>
+    </x-modal>
 
     <x-modal name="admin-reason" maxWidth="md" focusable>
         <form wire:submit="confirm">

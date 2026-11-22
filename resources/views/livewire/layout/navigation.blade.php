@@ -66,7 +66,13 @@ new class extends Component
             <p class="nav-group">{{ $group }}</p>
 
             @foreach ($items as $item)
-                @if ($item['route'])
+                @if ($item['locked'] ?? false)
+                    {{-- Terkunci paket langganan: arahkan owner ke halaman Langganan. --}}
+                    <a href="{{ route('subscription') }}" wire:navigate @click="$store.ui.closeSidebar()" class="nav-item nav-inactive opacity-60" title="Perlu upgrade paket">
+                        <i class="fa-solid {{ $item['icon'] }} nav-icon"></i>{{ $item['label'] }}
+                        <i class="fa-solid fa-lock ml-auto text-[10px]"></i>
+                    </a>
+                @elseif ($item['route'])
                     <a href="{{ route($item['route']) }}" wire:navigate @click="$store.ui.closeSidebar()"
                        @class(['nav-item', 'nav-active' => $this->isActive($item), 'nav-inactive' => ! $this->isActive($item)])>
                         <i class="fa-solid {{ $item['icon'] }} nav-icon"></i>{{ $item['label'] }}

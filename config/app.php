@@ -71,6 +71,12 @@ return [
     'admin_timezone' => env('ADMIN_TIMEZONE', 'Asia/Makassar'),
 
     /*
+    | Nomor WhatsApp tim Pabalu (format internasional tanpa +, mis. 6281234567890) untuk upgrade paket.
+    | Kosong = halaman Langganan hanya menampilkan petunjuk umum.
+    */
+    'sales_whatsapp' => env('PABALU_SALES_WHATSAPP'),
+
+    /*
     |--------------------------------------------------------------------------
     | Application Locale Configuration
     |--------------------------------------------------------------------------

@@ -123,9 +123,13 @@ new #[Layout('layouts.app')] #[Title('Bisnis & Outlet')] class extends Component
 
 <x-slot name="actions">
     @can('create', App\Models\Outlet::class)
-        <a href="{{ route('settings.outlets.create') }}" wire:navigate class="btn btn-primary !px-3 sm:!px-[18px]">
+        @if (auth()->user()->activeBusiness()->entitlements()->canAddOutlet())
+            <a href="{{ route('settings.outlets.create') }}" wire:navigate class="btn btn-primary !px-3 sm:!px-[18px]">
             <i class="fa-solid fa-plus"></i><span class="hidden sm:inline">Tambah Outlet</span>
         </a>
+        @else
+            <x-locked-action label="Tambah Outlet" icon="fa-plus" title="Kuota outlet paket Anda sudah penuh — upgrade untuk menambah outlet" />
+        @endif
     @endcan
 </x-slot>
 

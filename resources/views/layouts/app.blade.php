@@ -50,6 +50,7 @@
 
             <!-- Content -->
             <main id="content">
+                @include('layouts.partials.subscription-banner')
                 {{ $slot }}
             </main>
 

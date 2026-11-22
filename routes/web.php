@@ -23,6 +23,7 @@ Route::middleware(['auth', 'super-admin'])->prefix('admin')->name('admin.')->gro
     Volt::route('users', 'pages.admin.users')->name('users.index');
     Volt::route('roles', 'pages.admin.roles')->name('roles');
     Volt::route('expense-categories', 'pages.admin.expense-categories')->name('expense-categories');
+    Volt::route('plans', 'pages.admin.plans')->name('plans');
     Volt::route('activity', 'pages.admin.activity')->name('activity');
     Route::view('api-docs', 'admin.api-docs')->name('api-docs');
 });
@@ -63,7 +64,7 @@ Route::middleware('auth')->group(function () {
             Volt::route('items/create', 'pages.menu.items.form')->name('items.create');
             Volt::route('items/{menuItem}', 'pages.menu.items.form')->name('items.edit');
             Volt::route('categories', 'pages.menu.categories')->name('categories');
-            Volt::route('modifiers', 'pages.menu.modifiers')->name('modifiers');
+            Volt::route('modifiers', 'pages.menu.modifiers')->middleware('feature:menu_variants')->name('modifiers');
         });
 
         // Resep & bahan baku, stok bahan
@@ -71,12 +72,12 @@ Route::middleware('auth')->group(function () {
         Route::middleware('can:inventory.manage')->prefix('inventory')->name('inventory.')->group(function () {
             Volt::route('/', 'pages.inventory.index')->name('index');
             Volt::route('counts', 'pages.inventory.counts')->name('counts.index');
-            Route::get('export', [ReportExportController::class, 'stock'])->name('export');
+            Route::get('export', [ReportExportController::class, 'stock'])->middleware('feature:excel_export')->name('export');
         });
 
         // Keuangan & laporan
         Volt::route('finance', 'pages.finance.index')->middleware('can:finance.view')->name('finance.index');
-        Route::get('finance/export', [ReportExportController::class, 'finance'])->middleware('can:finance.view')->name('finance.export');
+        Route::get('finance/export', [ReportExportController::class, 'finance'])->middleware(['can:finance.view', 'feature:excel_export'])->name('finance.export');
         Volt::route('expenses', 'pages.expenses.index')->middleware('can:expenses.record')->name('expenses.index');
         Volt::route('reports', 'pages.reports.index')->middleware('can:reports.view')->name('reports.index');
 
@@ -103,11 +104,14 @@ Route::middleware('auth')->group(function () {
             Volt::route('business', 'pages.settings.business')->name('business');
             Volt::route('outlets/create', 'pages.settings.outlet-form')->name('outlets.create');
             Volt::route('outlets/{outlet}', 'pages.settings.outlet-form')->name('outlets.edit');
-            Volt::route('audit', 'pages.settings.audit')->name('audit');
+            Volt::route('audit', 'pages.settings.audit')->middleware('feature:audit_log')->name('audit');
         });
 
         // Hak akses role — khusus owner
         Volt::route('settings/roles', 'pages.settings.roles')->middleware('can:roles.manage')->name('settings.roles');
+
+        // Paket langganan — khusus owner
+        Volt::route('settings/subscription', 'pages.settings.subscription')->middleware('can:subscription.manage')->name('subscription');
     });
 });
 

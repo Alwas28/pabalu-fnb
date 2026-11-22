@@ -136,11 +136,22 @@ class User extends Authenticatable
         return $this->currentMembership()?->role;
     }
 
+    /** Izin menurut role saja, tanpa memperhitungkan paket langganan (mis. untuk menampilkan menu terkunci). */
+    public function roleAllows(Permission $permission): bool
+    {
+        $membership = $this->currentMembership();
+
+        return $membership !== null && $membership->business->roleHasPermission($membership->role, $permission);
+    }
+
     public function hasPermission(Permission $permission): bool
     {
         $membership = $this->currentMembership();
 
-        return (bool) $membership?->business->roleHasPermission($membership->role, $permission);
+        // Izin role DAN paket langganan bisnis harus sama-sama mengizinkan.
+        return $membership !== null
+            && $membership->business->roleHasPermission($membership->role, $permission)
+            && $membership->business->allowsPermission($permission);
     }
 
     /* ─────────────── Konteks outlet ─────────────── */

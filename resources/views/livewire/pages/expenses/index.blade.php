@@ -77,7 +77,7 @@ new #[Layout('layouts.app')] #[Title('Pengeluaran')] class extends Component
     #[Computed]
     public function managesWholeBusiness(): bool
     {
-        return auth()->user()->hasPermission(Permission::ViewFinance);
+        return auth()->user()->roleAllows(Permission::ViewFinance);
     }
 
     /** Semua kategori bisnis, termasuk bawaan yang sudah dinonaktifkan (untuk filter & riwayat). */

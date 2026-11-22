@@ -30,7 +30,9 @@ class MeResource extends JsonResource
                 'timezone' => $business->timezone,
             ] : null,
             'role' => $role ? ['code' => $role->value, 'label' => $role->label()] : null,
-            'permissions' => $role ? array_map(fn (Permission $p) => $p->value, $business->permissionsFor($role)) : [],
+            // Hanya izin yang juga diizinkan paket langganan bisnis.
+            'permissions' => $role ? array_values(array_map(fn (Permission $p) => $p->value, array_filter($business->permissionsFor($role), fn (Permission $p) => $business->allowsPermission($p)))) : [],
+            'subscription' => $business?->entitlements()->toArray(),
             'outlets' => OutletResource::collection($this->accessibleOutlets()->where('is_active', true)->values()),
         ];
     }

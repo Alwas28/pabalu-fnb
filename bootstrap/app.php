@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\EnsureAccountIsActive;
 use App\Http\Middleware\EnsureBusinessContext;
+use App\Http\Middleware\EnsureFeature;
 use App\Http\Middleware\EnsureSuperAdmin;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -22,6 +23,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'business' => EnsureBusinessContext::class,
             'active' => EnsureAccountIsActive::class,
             'super-admin' => EnsureSuperAdmin::class,
+            'feature' => EnsureFeature::class,
             'ability' => CheckForAnyAbility::class,
             'abilities' => CheckAbilities::class,
         ]);

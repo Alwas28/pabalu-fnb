@@ -2,6 +2,8 @@
 
 namespace App\Support\Admin;
 
+use App\Enums\BusinessType;
+use App\Enums\Feature;
 use App\Enums\Permission;
 use App\Enums\UserRole;
 use App\Models\AdminActivity;
@@ -9,8 +11,12 @@ use App\Models\Business;
 use App\Models\Expense;
 use App\Models\ExpenseCategory;
 use App\Models\ExpenseCategoryTemplate;
+use App\Models\Plan;
 use App\Models\PlatformSetting;
+use App\Models\Subscription;
 use App\Models\User;
+use App\Support\Subscription\SubscriptionManager;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\Validator;
@@ -193,6 +199,172 @@ class PlatformAdmin
 
         $template->update(['is_active' => $active]);
         AdminActivity::record($active ? 'expense_category.activated' : 'expense_category.deactivated', $template, $template->name);
+    }
+
+    /* ─────────────── Paket langganan ─────────────── */
+
+    /**
+     * Tambah / ubah paket. Perubahan fitur & kuota langsung ditegakkan pada bisnis pemakai paket ini.
+     *
+     * @param  array<string, mixed>  $input
+     *
+     * @throws ValidationException
+     */
+    public function savePlan(?Plan $plan, array $input): Plan
+    {
+        $type = BusinessType::tryFrom((string) ($input['business_type'] ?? '')) ?? $plan?->business_type ?? BusinessType::Fnb;
+        $featureValues = array_map(fn (Feature $f) => $f->value, $type->features());
+
+        $data = Validator::make($input, [
+            'name' => ['required', 'string', 'max:60'],
+            'code' => ['required', 'alpha_dash', 'max:40', Rule::unique('plans', 'code')->where('business_type', $type->value)->ignore($plan?->id)],
+            'tagline' => ['nullable', 'string', 'max:160'],
+            'price_monthly' => ['required', 'integer', 'min:0', 'max:1000000000'],
+            'price_yearly' => ['nullable', 'integer', 'min:0', 'max:10000000000'],
+            'custom_pricing' => ['boolean'],
+            'max_outlets' => ['nullable', 'integer', 'min:1', 'max:100000'],
+            'max_users' => ['nullable', 'integer', 'min:1', 'max:100000'],
+            'features' => ['array'],
+            'features.*' => [Rule::in($featureValues)],
+            'is_default' => ['boolean'],
+            'is_featured' => ['boolean'],
+            'is_active' => ['boolean'],
+            'sort_order' => ['required', 'integer', 'min:0', 'max:100000'],
+        ], [], [
+            'name' => 'nama paket', 'code' => 'kode', 'price_monthly' => 'harga bulanan', 'price_yearly' => 'harga tahunan',
+            'max_outlets' => 'maksimal outlet', 'max_users' => 'maksimal pengguna', 'sort_order' => 'urutan',
+        ])->validate();
+
+        $data['code'] = strtolower($data['code']);
+        $data['business_type'] = $type;
+        $data['features'] = array_values(array_intersect($featureValues, $data['features'] ?? []));
+        $data['is_default'] = (bool) ($data['is_default'] ?? false);
+        $data['is_active'] = (bool) ($data['is_active'] ?? true);
+
+        if ($plan?->is_default && ! $data['is_default']) {
+            throw ValidationException::withMessages(['is_default' => 'Harus ada satu paket bawaan. Jadikan paket lain sebagai bawaan terlebih dahulu.']);
+        }
+        if ($data['is_default'] && ! $data['is_active']) {
+            throw ValidationException::withMessages(['is_active' => 'Paket bawaan harus aktif.']);
+        }
+
+        return DB::transaction(function () use ($plan, $data) {
+            $before = $plan?->only(['name', 'price_monthly', 'price_yearly', 'max_outlets', 'max_users', 'features', 'is_active']);
+
+            if ($data['is_default']) {
+                Plan::query()->where('business_type', $data['business_type'])->where('id', '!=', $plan?->id ?? 0)->update(['is_default' => false]);
+            }
+
+            $plan = $plan ? tap($plan)->update($data) : Plan::create($data);
+
+            if ($before === null) {
+                AdminActivity::record('plan.created', $plan, $plan->name);
+
+                return $plan;
+            }
+
+            $after = $plan->only(array_keys($before));
+            $changes = collect($after)->filter(fn ($value, $key) => $value !== $before[$key])
+                ->map(fn ($value, $key) => [$this->planValue($key, $before[$key]), $this->planValue($key, $value)])->all();
+
+            if ($changes !== []) {
+                AdminActivity::record('plan.updated', $plan, $plan->name, $changes);
+            }
+
+            $this->enforcePlan($plan);
+
+            return $plan;
+        });
+    }
+
+    /**
+     * @throws ValidationException
+     */
+    public function deletePlan(Plan $plan): void
+    {
+        if ($plan->is_default) {
+            throw ValidationException::withMessages(['plan' => 'Paket bawaan tidak bisa dihapus.']);
+        }
+        if ($plan->subscriptions()->exists()) {
+            throw ValidationException::withMessages(['plan' => 'Paket masih dipakai bisnis. Nonaktifkan saja agar tidak ditawarkan lagi.']);
+        }
+
+        AdminActivity::record('plan.deleted', null, $plan->name);
+        $plan->delete();
+    }
+
+    /**
+     * Ganti paket sebuah bisnis (aktivasi manual setelah pembayaran diverifikasi).
+     *
+     * @param  array<string, mixed>  $input
+     * @return array{outlets: int, users: int} outlet & pengguna yang dinonaktifkan karena melebihi kuota
+     *
+     * @throws ValidationException
+     */
+    public function assignPlan(Business $business, array $input): array
+    {
+        $featureValues = array_map(fn (Feature $f) => $f->value, $business->type()->features());
+
+        $data = Validator::make($input, [
+            'plan_id' => ['required', Rule::exists('plans', 'id')->where('business_type', $business->type()->value)],
+            'billing_cycle' => ['nullable', Rule::in(array_keys(Subscription::CYCLES))],
+            'ends_at' => ['nullable', 'date', 'after:today'],
+            'extra_features' => ['array'],
+            'extra_features.*' => [Rule::in($featureValues)],
+            'max_outlets_override' => ['nullable', 'integer', 'min:1', 'max:100000'],
+            'max_users_override' => ['nullable', 'integer', 'min:1', 'max:100000'],
+            'notes' => ['nullable', 'string', 'max:255'],
+        ], [], [
+            'plan_id' => 'paket', 'ends_at' => 'berlaku sampai', 'max_outlets_override' => 'kuota outlet khusus', 'max_users_override' => 'kuota pengguna khusus',
+        ])->validate();
+
+        $plan = Plan::findOrFail($data['plan_id']);
+        $before = $business->entitlements()->planName();
+        $endsAt = filled($data['ends_at'] ?? null) ? Carbon::parse($data['ends_at'], $business->timezone)->endOfDay() : null;
+
+        $result = app(SubscriptionManager::class)->assign(
+            $business,
+            $plan,
+            billingCycle: $data['billing_cycle'] ?? null,
+            endsAt: $endsAt,
+            extraFeatures: Feature::fromValues($data['extra_features'] ?? []),
+            maxOutletsOverride: $data['max_outlets_override'] ?? null,
+            maxUsersOverride: $data['max_users_override'] ?? null,
+            notes: $data['notes'] ?? null,
+        );
+
+        AdminActivity::record('subscription.changed', $business, $business->name, array_filter([
+            'paket' => [$before, $plan->name],
+            'berlaku sampai' => $endsAt?->translatedFormat('d M Y') ?? 'Tanpa batas',
+            'outlet dinonaktifkan' => $result['outlets'] ?: null,
+            'pengguna dinonaktifkan' => $result['users'] ?: null,
+        ]));
+
+        return $result;
+    }
+
+    /** Tegakkan batas paket pada semua bisnis pemakainya (termasuk bisnis tanpa langganan bila paket bawaan). */
+    private function enforcePlan(Plan $plan): void
+    {
+        $manager = app(SubscriptionManager::class);
+
+        Business::query()
+            ->where('business_type', $plan->business_type)
+            ->where(fn ($query) => $query
+                ->whereHas('subscription', fn ($q) => $q->where('plan_id', $plan->id))
+                ->when($plan->is_default, fn ($q) => $q->orWhereDoesntHave('subscription')))
+            ->each(fn (Business $business) => $manager->enforce($business));
+    }
+
+    private function planValue(string $key, mixed $value): string
+    {
+        return match (true) {
+            $key === 'features' => collect(Feature::fromValues($value))->map->label()->join(', ') ?: '—',
+            $key === 'is_active' => $value ? 'Aktif' : 'Nonaktif',
+            in_array($key, ['max_outlets', 'max_users'], true) => $value === null ? 'Tak terbatas' : (string) $value,
+            in_array($key, ['price_monthly', 'price_yearly'], true) => $value === null ? '—' : 'Rp '.number_format((int) $value, 0, ',', '.'),
+            default => (string) $value,
+        };
     }
 
     /** @return list<UserRole> */

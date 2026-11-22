@@ -84,6 +84,12 @@ new #[Layout('layouts.app')] #[Title('Karyawan')] class extends Component
     {
         $this->authorize('create', BusinessUser::class);
 
+        if (! $this->business()->entitlements()->canAddUser()) {
+            $this->dispatch('toast', type: 'error', message: $this->business()->entitlements()->userLimitMessage());
+
+            return;
+        }
+
         $this->resetForm();
         $this->role = $this->assignableRoles[array_key_last($this->assignableRoles)]?->value ?? '';
         $this->dispatch('open-modal', name: 'member-form');
@@ -128,6 +134,12 @@ new #[Layout('layouts.app')] #[Title('Karyawan')] class extends Component
 
         if ($existingUser && $this->business()->memberships()->where('user_id', $existingUser->id)->exists()) {
             throw ValidationException::withMessages(['email' => 'Email ini sudah terdaftar sebagai anggota bisnis.']);
+        }
+
+        // Kuota pengguna aktif menurut paket: berlaku saat menambah anggota aktif atau mengaktifkan kembali.
+        $activating = $this->isActive && ! ($editing?->is_active ?? false);
+        if ($activating && ! $this->business()->entitlements()->canAddUser()) {
+            throw ValidationException::withMessages([$editing ? 'isActive' : 'email' => $this->business()->entitlements()->userLimitMessage()]);
         }
 
         $role = UserRole::from($this->role);
@@ -177,6 +189,12 @@ new #[Layout('layouts.app')] #[Title('Karyawan')] class extends Component
     {
         $member = $this->findMember($id);
         $this->authorize('update', $member);
+
+        if (! $member->is_active && ! $this->business()->entitlements()->canAddUser()) {
+            $this->dispatch('toast', type: 'error', message: $this->business()->entitlements()->userLimitMessage());
+
+            return;
+        }
 
         $member->update(['is_active' => ! $member->is_active]);
 

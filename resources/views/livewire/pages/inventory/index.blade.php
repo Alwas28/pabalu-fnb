@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\Feature;
 use App\Enums\StockMovementType;
 use App\Models\Ingredient;
 use App\Models\Outlet;
@@ -137,9 +138,15 @@ new #[Layout('layouts.app')] #[Title('Stok Bahan')] class extends Component
         unset($this->rows, $this->movements);
     }
 
+    private function ensureTransferFeature(): void
+    {
+        abort_unless(auth()->user()->activeBusiness()->hasFeature(Feature::StockTransfer), 403, 'Transfer stok tidak termasuk paket langganan Anda.');
+    }
+
     #[On('stock-transfer-open')]
     public function openTransfer(): void
     {
+        $this->ensureTransferFeature();
         $this->resetValidation();
         $this->reset('toOutletId', 'transferNote');
         $this->transferItems = [['ingredient_id' => '', 'quantity' => '']];
@@ -159,6 +166,7 @@ new #[Layout('layouts.app')] #[Title('Stok Bahan')] class extends Component
 
     public function saveTransfer(): void
     {
+        $this->ensureTransferFeature();
         $transfer = app(StockOperations::class)->transfer(auth()->user(), $this->stockOutlet(), [
             'to_outlet_id' => $this->toOutletId,
             'note' => $this->transferNote,
@@ -172,9 +180,17 @@ new #[Layout('layouts.app')] #[Title('Stok Bahan')] class extends Component
 }; ?>
 
 <x-slot name="actions">
+    @feature('excel_export')
     <button type="button" x-data x-on:click="$dispatch('open-modal', 'stock-export')" class="btn btn-secondary !px-3 sm:!px-[18px]"><i class="fa-solid fa-file-excel" style="color:#16a34a"></i><span class="hidden sm:inline">Unduh Excel</span></button>
+    @else
+        <x-locked-action :feature="\App\Enums\Feature::ExcelExport" label="Unduh Excel" icon="fa-file-excel" />
+    @endfeature
     <a href="{{ route('inventory.counts.index') }}" wire:navigate class="btn btn-secondary !px-3 sm:!px-[18px]"><i class="fa-solid fa-clipboard-check"></i><span class="hidden sm:inline">Stok Opname</span></a>
+    @feature('stock_transfer')
     <button type="button" x-data x-on:click="Livewire.dispatch('stock-transfer-open')" class="btn btn-secondary !px-3 sm:!px-[18px]"><i class="fa-solid fa-truck-ramp-box"></i><span class="hidden sm:inline">Transfer</span></button>
+    @else
+        <x-locked-action :feature="\App\Enums\Feature::StockTransfer" label="Transfer" icon="fa-truck-ramp-box" />
+    @endfeature
     <button type="button" x-data x-on:click="Livewire.dispatch('stock-action-open', { action: 'waste' })" class="btn btn-primary !px-3 sm:!px-[18px]"><i class="fa-solid fa-trash-can"></i><span class="hidden sm:inline">Catat Waste</span></button>
 </x-slot>
 

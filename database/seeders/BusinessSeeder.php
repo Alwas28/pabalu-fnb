@@ -8,6 +8,8 @@ use App\Enums\ServiceType;
 use App\Models\Business;
 use App\Models\BusinessUser;
 use App\Models\Outlet;
+use App\Models\Plan;
+use App\Models\Subscription;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 
@@ -32,6 +34,11 @@ class BusinessSeeder extends Seeder
             ['owner_id' => $owner->id, 'name' => 'Pabalu Coffee & Kitchen'],
             ['phone' => '0401-312345', 'address' => 'Jl. Ahmad Yani No. 10, Kendari', 'timezone' => 'Asia/Makassar'],
         );
+
+        // Bisnis demo memakai paket Enterprise agar semua modul bisa dicoba.
+        if ($plan = Plan::query()->where('code', 'enterprise')->first()) {
+            Subscription::updateOrCreate(['business_id' => $business->id], ['plan_id' => $plan->id, 'ends_at' => null]);
+        }
 
         $outlets = collect($this->outlets())->mapWithKeys(fn (array $data, string $code) => [
             $code => Outlet::updateOrCreate(['business_id' => $business->id, 'code' => $code], $data),

@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\Feature;
 use App\Enums\KitchenMode;
 use App\Enums\PaymentMethod;
 use App\Enums\ServiceType;
@@ -86,6 +87,14 @@ new #[Layout('layouts.app')] class extends Component
             ]);
         } else {
             $this->authorize('create', Outlet::class);
+
+            if (! $this->business()->entitlements()->canAddOutlet()) {
+                session()->flash('toast', $this->business()->entitlements()->outletLimitMessage());
+                $this->redirectRoute('settings.business', navigate: true);
+
+                return;
+            }
+
             $this->code = $this->suggestCode();
         }
     }
@@ -156,9 +165,22 @@ new #[Layout('layouts.app')] class extends Component
         ];
     }
 
+    private function allows(Feature $feature): bool
+    {
+        return $this->business()->hasFeature($feature);
+    }
+
     public function save(): void
     {
         $this->validate();
+
+        // Kuota outlet aktif menurut paket: berlaku saat menambah outlet atau mengaktifkan kembali outlet nonaktif.
+        $activating = $this->isActive && ! ($this->outlet?->is_active ?? false);
+        if ($activating && ! $this->business()->entitlements()->canAddOutlet()) {
+            $this->addError($this->outlet ? 'isActive' : 'name', $this->business()->entitlements()->outletLimitMessage());
+
+            return;
+        }
 
         $data = [
             'code' => strtoupper($this->code),
@@ -170,14 +192,15 @@ new #[Layout('layouts.app')] class extends Component
             'is_active' => $this->isActive,
             // Urutkan sesuai urutan enum agar konsisten.
             'service_types' => array_values(array_filter(ServiceType::cases(), fn ($t) => in_array($t->value, $this->serviceTypes, true))),
-            'tables_enabled' => $this->tablesEnabled,
+            // Pengaturan yang terkunci paket selalu disimpan nonaktif.
+            'tables_enabled' => $this->tablesEnabled && $this->allows(Feature::Tables),
             'dine_in_pay_later' => $this->dineInPayLater,
-            'table_status_enabled' => $this->tablesEnabled && $this->tableStatusEnabled,
-            'kitchen_mode' => $this->kitchenMode,
+            'table_status_enabled' => $this->tablesEnabled && $this->tableStatusEnabled && $this->allows(Feature::Tables),
+            'kitchen_mode' => $this->kitchenMode === KitchenMode::Display->value && ! $this->allows(Feature::KitchenDisplay) ? KitchenMode::Ticket->value : $this->kitchenMode,
             'kitchen_use_preparing' => $this->kitchenUsePreparing,
             'kitchen_use_ready' => $this->kitchenUseReady,
-            'recipe_stock_deduction' => $this->recipeStockDeduction,
-            'offline_enabled' => $this->offlineEnabled,
+            'recipe_stock_deduction' => $this->recipeStockDeduction && $this->allows(Feature::Recipes),
+            'offline_enabled' => $this->offlineEnabled && $this->allows(Feature::OfflinePos),
             'offline_max_hours' => (int) $this->offlineMaxHours,
             'tax_enabled' => $this->taxEnabled,
             'tax_rate' => $this->taxEnabled ? $this->taxRate : 0,
@@ -221,6 +244,10 @@ new #[Layout('layouts.app')] class extends Component
             'devices' => $this->outlet?->posDevices()->with('registrar')->withCount(['orders as offline_orders_count' => fn ($q) => $q->where('placed_offline', true)])->orderBy('id')->get() ?? collect(),
             'gatewayActive' => $business->paymentGatewayActive(),
             'gatewayLabel' => $business->payment_gateway_provider?->label(),
+            'allowsTables' => $business->hasFeature(Feature::Tables),
+            'allowsKitchenDisplay' => $business->hasFeature(Feature::KitchenDisplay),
+            'allowsRecipes' => $business->hasFeature(Feature::Recipes),
+            'allowsOffline' => $business->hasFeature(Feature::OfflinePos),
         ];
     }
 }; ?>
@@ -271,6 +298,7 @@ new #[Layout('layouts.app')] class extends Component
             <div class="sm:col-span-2">
                 <x-toggle wire:model="isActive" label="Outlet aktif" icon="fa-power-off"
                           description="Outlet nonaktif tidak bisa dipakai untuk transaksi di kasir" />
+                <x-input-error :messages="$errors->get('isActive')" class="mt-1.5" />
             </div>
         </div>
     </div>
@@ -296,8 +324,11 @@ new #[Layout('layouts.app')] class extends Component
 
             <x-toggle wire:model.live="tablesEnabled" label="Gunakan manajemen meja" icon="fa-chair"
                       description="Opsional. Kasir memilih nomor meja untuk pesanan dine-in."
-                      :disabled="! in_array('dine_in', $serviceTypes, true)" />
-            @if ($tablesEnabled && in_array('dine_in', $serviceTypes, true))
+                      :disabled="! in_array('dine_in', $serviceTypes, true) || ! $allowsTables" />
+            @unless ($allowsTables)
+                <x-plan-hint :feature="Feature::Tables" />
+            @endunless
+            @if ($allowsTables && $tablesEnabled && in_array('dine_in', $serviceTypes, true))
                 <div class="sm:pl-6 flex flex-col gap-2">
                     <x-toggle wire:model="tableStatusEnabled" label="Lacak status meja (terisi / kosong)" icon="fa-circle-half-stroke"
                               description="Opsional. Meja otomatis terisi saat ada pesanan dine-in dan kosong saat pesanan bayar nanti dilunasi; bisa juga dikosongkan manual." />
@@ -325,8 +356,9 @@ new #[Layout('layouts.app')] class extends Component
         </div>
         <div class="card-body grid gap-3 sm:grid-cols-2">
             @foreach (KitchenMode::cases() as $mode)
-                <label class="choice-card">
-                    <input type="radio" wire:model.live="kitchenMode" value="{{ $mode->value }}" name="kitchenMode">
+                @php $modeLocked = $mode === KitchenMode::Display && ! $allowsKitchenDisplay; @endphp
+                <label @class(['choice-card', 'opacity-60' => $modeLocked])>
+                    <input type="radio" wire:model.live="kitchenMode" value="{{ $mode->value }}" name="kitchenMode" @disabled($modeLocked)>
                     <span class="toggle-icon"><i class="fa-solid {{ $mode->icon() }}"></i></span>
                     <span>
                         <span class="block text-[13px] font-semibold text-pb-text">{{ $mode->label() }}</span>
@@ -335,7 +367,10 @@ new #[Layout('layouts.app')] class extends Component
                 </label>
             @endforeach
             <x-input-error :messages="$errors->get('kitchenMode')" class="sm:col-span-2" />
-            @if ($kitchenMode === 'display')
+            @unless ($allowsKitchenDisplay)
+                <x-plan-hint :feature="Feature::KitchenDisplay" class="sm:col-span-2" />
+            @endunless
+            @if ($kitchenMode === 'display' && $allowsKitchenDisplay)
                 <div class="sm:col-span-2 flex flex-col gap-2">
                     <div class="f-label !mb-0">Tahap antrean dapur</div>
                     <p class="f-hint !mt-0">"Antre" dan "Disajikan" selalu dipakai. Nyalakan tahap tambahan bila dapur ingin melacaknya.</p>
@@ -358,7 +393,11 @@ new #[Layout('layouts.app')] class extends Component
         </div>
         <div class="card-body">
             <x-toggle wire:model="recipeStockDeduction" label="Kurangi stok bahan otomatis dari resep" icon="fa-book-open"
-                      description="Setiap penjualan mengurangi bahan sesuai resep menu, varian & modifier. Bila nonaktif, resep tetap dipakai untuk menghitung food cost." />
+                      description="Setiap penjualan mengurangi bahan sesuai resep menu, varian & modifier. Bila nonaktif, resep tetap dipakai untuk menghitung food cost."
+                      :disabled="! $allowsRecipes" />
+            @unless ($allowsRecipes)
+                <x-plan-hint :feature="Feature::Recipes" class="mt-2" />
+            @endunless
         </div>
     </div>
 
@@ -372,9 +411,13 @@ new #[Layout('layouts.app')] class extends Component
         </div>
         <div class="card-body flex flex-col gap-4">
             <x-toggle wire:model.live="offlineEnabled" label="Izinkan kasir offline" icon="fa-cloud-arrow-up"
-                      description="Saat offline hanya pesanan yang langsung dibayar (tunai atau non-tunai dikonfirmasi manual). Bayar nanti, payment gateway & layar dapur butuh internet." />
+                      description="Saat offline hanya pesanan yang langsung dibayar (tunai atau non-tunai dikonfirmasi manual). Bayar nanti, payment gateway & layar dapur butuh internet."
+                      :disabled="! $allowsOffline" />
+            @unless ($allowsOffline)
+                <x-plan-hint :feature="Feature::OfflinePos" />
+            @endunless
 
-            @if ($offlineEnabled)
+            @if ($offlineEnabled && $allowsOffline)
                 <div class="max-w-xs">
                     <x-input-label for="offlineMaxHours" value="Batas lama offline (jam)" />
                     <x-text-input wire:model="offlineMaxHours" id="offlineMaxHours" type="number" min="1" max="168" />

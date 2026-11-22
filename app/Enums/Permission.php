@@ -38,6 +38,7 @@ enum Permission: string
     // Hak khusus owner
     case ApproveRefunds = 'refunds.approve';
     case ManageRoles = 'roles.manage';
+    case ManageSubscription = 'subscription.manage';
 
     public function label(): string
     {
@@ -61,6 +62,7 @@ enum Permission: string
             self::ManagePaymentGateway => 'Mengatur payment gateway',
             self::ApproveRefunds => 'Menyetujui void & refund pesanan lunas',
             self::ManageRoles => 'Mengatur hak akses role',
+            self::ManageSubscription => 'Mengelola paket langganan',
         };
     }
 
@@ -72,7 +74,30 @@ enum Permission: string
             self::ManageMenu, self::ManageRecipes => 'Menu & resep',
             self::ManageInventory, self::ManagePurchasing => 'Persediaan & pembelian',
             self::ManageCustomers, self::ManageEmployees, self::ViewFinance, self::RecordExpenses, self::ViewReports => 'Bisnis',
-            self::ManageSettings, self::ManagePaymentGateway, self::ApproveRefunds, self::ManageRoles => 'Pengaturan & khusus owner',
+            self::ManageSettings, self::ManagePaymentGateway, self::ApproveRefunds, self::ManageRoles, self::ManageSubscription => 'Pengaturan & khusus owner',
+        };
+    }
+
+    /**
+     * Fitur paket yang wajib dimiliki bisnis agar permission ini berlaku (null = fitur inti).
+     * Dipakai Gate, sehingga route 'can:…', menu sidebar, dan @can ikut terkunci sesuai paket.
+     */
+    public function requiredFeature(): ?Feature
+    {
+        return match ($this) {
+            self::ManageTables => Feature::Tables,
+            self::ViewKitchen => Feature::KitchenDisplay,
+            // Halaman Resep & Bahan juga tempat mengelola bahan baku; bagian resepnya dikunci Feature::Recipes.
+            self::ManageRecipes => Feature::Inventory,
+            self::ManageInventory => Feature::Inventory,
+            self::ManagePurchasing => Feature::Purchasing,
+            self::ManageCustomers => Feature::Customers,
+            self::ViewFinance => Feature::Finance,
+            self::RecordExpenses => Feature::Expenses,
+            self::ViewReports => Feature::Reports,
+            self::ManagePaymentGateway => Feature::PaymentGateway,
+            self::ManageRoles => Feature::RolePermissions,
+            default => null,
         };
     }
 }

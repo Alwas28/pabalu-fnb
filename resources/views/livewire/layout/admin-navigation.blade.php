@@ -25,6 +25,7 @@ new class extends Component
                 ['label' => 'Pengguna', 'icon' => 'fa-users', 'route' => 'admin.users.index'],
             ],
             'Kontrol' => [
+                ['label' => 'Paket Langganan', 'icon' => 'fa-crown', 'route' => 'admin.plans'],
                 ['label' => 'Hak Akses Role', 'icon' => 'fa-user-shield', 'route' => 'admin.roles'],
                 ['label' => 'Kategori Pengeluaran', 'icon' => 'fa-tags', 'route' => 'admin.expense-categories'],
                 ['label' => 'Riwayat Tindakan', 'icon' => 'fa-clock-rotate-left', 'route' => 'admin.activity'],

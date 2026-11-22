@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Enums\Feature;
 use App\Enums\Permission;
 use App\Models\User;
 
@@ -12,6 +13,8 @@ use App\Models\User;
  * - 'permission' => null  : tampil untuk semua pengguna yang login.
  * - 'route' => null       : modul belum dibangun (ditandai "Segera").
  * - 'active' (opsional)    : pola nama route yang membuat item aktif, mis. 'settings.*'.
+ * - 'feature' (opsional)   : fitur paket yang dibutuhkan selain fitur milik permission-nya.
+ *   Item yang boleh menurut role tetapi tidak termasuk paket tampil terkunci ('locked') bagi owner.
  *   Saat route dibuat, lindungi juga dengan ->middleware('can:<permission>').
  */
 class Navigation
@@ -36,7 +39,7 @@ class Navigation
             'Menu' => [
                 ['label' => 'Daftar Menu', 'icon' => 'fa-utensils', 'route' => 'menu.items.index', 'active' => 'menu.items.*', 'permission' => Permission::ManageMenu],
                 ['label' => 'Kategori', 'icon' => 'fa-tags', 'route' => 'menu.categories', 'permission' => Permission::ManageMenu],
-                ['label' => 'Modifier & Topping', 'icon' => 'fa-layer-group', 'route' => 'menu.modifiers', 'permission' => Permission::ManageMenu],
+                ['label' => 'Modifier & Topping', 'icon' => 'fa-layer-group', 'route' => 'menu.modifiers', 'permission' => Permission::ManageMenu, 'feature' => Feature::MenuVariants],
                 ['label' => 'Resep & Bahan', 'icon' => 'fa-book-open', 'route' => 'recipes.index', 'permission' => Permission::ManageRecipes],
             ],
             'Persediaan' => [
@@ -56,7 +59,8 @@ class Navigation
                 ...(config('features.role_permissions')
                     ? [['label' => 'Hak Akses Role', 'icon' => 'fa-user-shield', 'route' => 'settings.roles', 'permission' => Permission::ManageRoles]]
                     : []),
-                ['label' => 'Riwayat Perubahan', 'icon' => 'fa-clock-rotate-left', 'route' => 'settings.audit', 'permission' => Permission::ManageSettings],
+                ['label' => 'Riwayat Perubahan', 'icon' => 'fa-clock-rotate-left', 'route' => 'settings.audit', 'permission' => Permission::ManageSettings, 'feature' => Feature::AuditLog],
+                ['label' => 'Langganan', 'icon' => 'fa-crown', 'route' => 'subscription', 'permission' => Permission::ManageSubscription],
                 ['label' => 'Akun', 'icon' => 'fa-user-gear', 'route' => 'profile', 'permission' => null],
             ],
         ];
@@ -70,12 +74,29 @@ class Navigation
     public static function for(User $user): array
     {
         $menu = [];
+        $business = $user->activeBusiness();
+        $canUpgrade = $user->hasPermission(Permission::ManageSubscription);
 
         foreach (self::all() as $group => $items) {
-            $visible = array_values(array_filter(
-                $items,
-                fn (array $item) => $item['permission'] === null || $user->hasPermission($item['permission']),
-            ));
+            $visible = [];
+
+            foreach ($items as $item) {
+                $permission = $item['permission'];
+
+                if ($permission !== null && ! $user->roleAllows($permission)) {
+                    continue;
+                }
+
+                $features = array_filter([$permission?->requiredFeature(), $item['feature'] ?? null]);
+                $locked = $business !== null && collect($features)->contains(fn (Feature $f) => ! $business->hasFeature($f));
+
+                // Pengguna selain owner tidak perlu melihat menu yang terkunci paket.
+                if ($locked && ! $canUpgrade) {
+                    continue;
+                }
+
+                $visible[] = $item + ['locked' => $locked];
+            }
 
             if ($visible !== []) {
                 $menu[$group] = $visible;
@@ -93,7 +114,7 @@ class Navigation
     public static function shortcuts(User $user, int $limit = 4): array
     {
         $items = array_merge(...array_values(self::for($user)));
-        $items = array_filter($items, fn (array $item) => $item['permission'] !== null);
+        $items = array_filter($items, fn (array $item) => $item['permission'] !== null && ! $item['locked']);
 
         return array_slice(array_values($items), 0, $limit);
     }

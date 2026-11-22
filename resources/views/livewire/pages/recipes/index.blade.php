@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\Feature;
 use App\Enums\StockUnit;
 use App\Models\Ingredient;
 use App\Models\MenuItem;
@@ -163,8 +164,15 @@ new #[Layout('layouts.app')] #[Title('Resep & Bahan')] class extends Component
 
     /* ─────────────── Resep ─────────────── */
 
+    /** Bahan baku termasuk fitur Stok; resep (potong stok otomatis) butuh fitur Resep di paket. */
+    private function ensureRecipesFeature(): void
+    {
+        abort_unless($this->business()->hasFeature(Feature::Recipes), 403, 'Fitur resep tidak termasuk paket langganan Anda.');
+    }
+
     public function editRecipe(string $owner, int $id): void
     {
+        $this->ensureRecipesFeature();
         $this->resetValidation();
         $this->recipeOwner = $owner === 'modifier' ? 'modifier' : 'menu';
         $this->recipeOwnerId = $id;
@@ -199,6 +207,7 @@ new #[Layout('layouts.app')] #[Title('Resep & Bahan')] class extends Component
 
     public function saveRecipe(): void
     {
+        $this->ensureRecipesFeature();
         $menuItem = $this->recipeOwner === 'menu' ? $this->findMenuItem($this->recipeOwnerId) : null;
         $modifier = $this->recipeOwner === 'modifier' ? $this->findModifier($this->recipeOwnerId) : null;
         $variantIds = $menuItem?->variants->pluck('id')->map(fn ($v) => (string) $v)->all() ?? [];
@@ -302,7 +311,9 @@ new #[Layout('layouts.app')] #[Title('Resep & Bahan')] class extends Component
         <p class="text-[12px] text-pb-muted -mt-2">Biaya bahan memakai HPP rata-rata di <b>{{ $this->outlet->name }}</b>. Ganti outlet di kanan atas untuk melihat outlet lain.</p>
     @endif
 
-    @if ($tab === 'ingredients')
+    @if ($tab !== 'ingredients' && ! auth()->user()->activeBusiness()->hasFeature(Feature::Recipes))
+        <x-feature-locked :feature="Feature::Recipes" />
+    @elseif ($tab === 'ingredients')
         <div class="card overflow-hidden animate-fadeUp">
             <div class="overflow-x-auto">
                 <table class="tbl">

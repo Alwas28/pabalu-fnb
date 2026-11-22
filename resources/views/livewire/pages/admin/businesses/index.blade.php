@@ -32,7 +32,7 @@ new #[Layout('layouts.admin')] #[Title('Bisnis')] class extends Component
         $since = now()->subDays(30);
 
         return Business::query()
-            ->with('owner')
+            ->with(['owner', 'subscription.plan'])
             ->withCount(['outlets', 'memberships'])
             ->withCount(['orders as orders_30d' => fn ($q) => $q->where('placed_at', '>=', $since)->where('status', '!=', OrderStatus::Cancelled)])
             ->withSum(['orders as revenue_30d' => fn ($q) => $q->where('placed_at', '>=', $since)->where('status', '!=', OrderStatus::Cancelled)], 'total')
@@ -65,7 +65,7 @@ new #[Layout('layouts.admin')] #[Title('Bisnis')] class extends Component
     </div>
     <div class="overflow-x-auto">
         <table class="tbl">
-            <thead><tr><th>Bisnis</th><th>Owner</th><th class="text-right">Outlet</th><th class="text-right">Anggota</th><th class="text-right">Transaksi 30 hari</th><th>Status</th></tr></thead>
+            <thead><tr><th>Bisnis</th><th>Owner</th><th class="text-right">Outlet</th><th class="text-right">Anggota</th><th class="text-right">Transaksi 30 hari</th><th>Paket</th><th>Status</th></tr></thead>
             <tbody>
                 @forelse ($this->businesses as $business)
                     <tr wire:key="biz-{{ $business->id }}" class="cursor-pointer" onclick="Livewire.navigate('{{ route('admin.businesses.show', $business) }}')">
@@ -81,10 +81,11 @@ new #[Layout('layouts.admin')] #[Title('Bisnis')] class extends Component
                         <td class="text-right">{{ $business->outlets_count }}</td>
                         <td class="text-right">{{ $business->memberships_count }}</td>
                         <td class="text-right whitespace-nowrap">{{ Money::format((int) $business->revenue_30d) }}<div class="text-[11px] text-pb-muted">{{ $business->orders_30d }} pesanan</div></td>
+                        <td class="text-[12.5px] whitespace-nowrap">{{ $business->entitlements()->planName() }}@if ($business->entitlements()->endsAt())<div class="text-[11px] text-pb-muted">s.d. {{ $business->entitlements()->endsAt()->timezone(config('app.admin_timezone'))->format('d/m/Y') }}</div>@endif</td>
                         <td><span class="badge {{ $business->isSuspended() ? 'badge-red' : 'badge-green' }}">{{ $business->isSuspended() ? 'Ditangguhkan' : 'Aktif' }}</span></td>
                     </tr>
                 @empty
-                    <tr><td colspan="6" class="text-center !py-8">Tidak ada bisnis yang cocok.</td></tr>
+                    <tr><td colspan="7" class="text-center !py-8">Tidak ada bisnis yang cocok.</td></tr>
                 @endforelse
             </tbody>
         </table>

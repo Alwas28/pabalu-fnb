@@ -12,3 +12,6 @@ Artisan::command('inspire', function () {
 // Kirim event ke Analytics Platform / Central Dashboard (tidak melakukan apa pun bila ANALYTICS_ENDPOINT kosong).
 Schedule::command('pabalu:outbox-dispatch')->everyMinute()->withoutOverlapping(10);
 Schedule::command('model:prune', ['--model' => [OutboxEvent::class]])->daily();
+
+// Langganan yang habis masa berlaku + masa tenggang 7 hari diturunkan ke paket Free.
+Schedule::command('pabalu:subscriptions-expire')->hourly()->withoutOverlapping();

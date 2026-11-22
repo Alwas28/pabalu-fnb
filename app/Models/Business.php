@@ -2,9 +2,12 @@
 
 namespace App\Models;
 
+use App\Enums\BusinessType;
+use App\Enums\Feature;
 use App\Enums\PaymentGateway;
 use App\Enums\Permission;
 use App\Enums\UserRole;
+use App\Support\Subscription\Entitlements;
 use Database\Factories\BusinessFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -13,6 +16,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 #[Fillable([
     'name', 'phone', 'email', 'address', 'timezone', 'currency',
@@ -24,6 +28,9 @@ class Business extends Model
     /** @use HasFactory<BusinessFactory> */
     use HasFactory;
 
+    /** Cache hak paket per instance (lihat entitlements()). */
+    private ?Entitlements $entitlementsCache = null;
+
     protected function casts(): array
     {
         return [
@@ -31,6 +38,7 @@ class Business extends Model
             'payment_gateway_provider' => PaymentGateway::class,
             'payment_gateway_sandbox' => 'boolean',
             'payment_gateway_credentials' => 'encrypted:array',
+            'business_type' => BusinessType::class,
             'role_permissions' => 'array',
             'suspended_at' => 'datetime',
         ];
@@ -40,6 +48,44 @@ class Business extends Model
     public function isSuspended(): bool
     {
         return $this->suspended_at !== null;
+    }
+
+    public function type(): BusinessType
+    {
+        return $this->business_type ?? BusinessType::Fnb;
+    }
+
+    public function subscription(): HasOne
+    {
+        return $this->hasOne(Subscription::class);
+    }
+
+    /** Fitur & kuota menurut paket langganan bisnis ini. */
+    public function entitlements(): Entitlements
+    {
+        return $this->entitlementsCache ??= Entitlements::for($this);
+    }
+
+    /** Muat ulang hak paket pada permintaan berikutnya (setelah paket diganti). */
+    public function forgetEntitlements(): static
+    {
+        $this->entitlementsCache = null;
+        $this->unsetRelation('subscription');
+
+        return $this;
+    }
+
+    public function hasFeature(Feature $feature): bool
+    {
+        return $this->entitlements()->has($feature);
+    }
+
+    /** Permission yang membutuhkan fitur berbayar hanya berlaku bila paket bisnis memuat fitur itu. */
+    public function allowsPermission(Permission $permission): bool
+    {
+        $feature = $permission->requiredFeature();
+
+        return $feature === null || $this->hasFeature($feature);
     }
 
     public function owner(): BelongsTo

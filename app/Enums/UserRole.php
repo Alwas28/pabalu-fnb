@@ -139,7 +139,7 @@ enum UserRole: string
      */
     public static function ownerOnlyPermissions(): array
     {
-        return [Permission::ApproveRefunds, Permission::ManagePaymentGateway, Permission::ManageRoles];
+        return [Permission::ApproveRefunds, Permission::ManagePaymentGateway, Permission::ManageRoles, Permission::ManageSubscription];
     }
 
     /** Role yang izinnya boleh diatur owner (semua kecuali Owner). */
