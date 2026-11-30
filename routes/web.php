@@ -3,6 +3,7 @@
 use App\Http\Controllers\KitchenTicketController;
 use App\Http\Controllers\ReceiptController;
 use App\Http\Controllers\ReportExportController;
+use App\Http\Controllers\ShiftPrintController;
 use Illuminate\Support\Facades\Route;
 use Livewire\Volt\Volt;
 
@@ -55,6 +56,7 @@ Route::middleware('auth')->group(function () {
         Route::middleware('can:shifts.manage')->group(function () {
             Volt::route('shifts', 'pages.shifts.index')->name('shifts.index');
             Volt::route('shifts/{shift}', 'pages.shifts.show')->name('shifts.show');
+            Route::get('shifts/{shift}/print', [ShiftPrintController::class, 'show'])->name('shifts.print');
         });
         Volt::route('tables', 'pages.tables.index')->middleware('can:tables.manage')->name('tables.index');
 
@@ -80,6 +82,7 @@ Route::middleware('auth')->group(function () {
         Route::get('finance/export', [ReportExportController::class, 'finance'])->middleware(['can:finance.view', 'feature:excel_export'])->name('finance.export');
         Volt::route('expenses', 'pages.expenses.index')->middleware('can:expenses.record')->name('expenses.index');
         Volt::route('reports', 'pages.reports.index')->middleware('can:reports.view')->name('reports.index');
+        Route::get('reports/export', [ReportExportController::class, 'csv'])->middleware('can:reports.view')->name('reports.export');
 
         // Pelanggan
         Volt::route('customers', 'pages.customers.index')->middleware('can:customers.manage')->name('customers.index');

@@ -11,7 +11,6 @@ use App\Support\Reports\Period;
 use App\Support\Reports\ReportBuilder;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Livewire\Volt\Volt;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -94,7 +93,14 @@ class ReportTest extends TestCase
 
         $this->actingAs(User::where('email', 'pabalu.kasir@gmail.com')->sole())->get(route('reports.index'))->assertForbidden();
 
-        $this->actingAs($manager);
-        Volt::test('pages.reports.index')->set('report', 'menu')->call('export')->assertFileDownloaded();
+        // Ekspor CSV lewat route GET (bukan aksi Livewire) agar unduhan jalan di HP; outlet di luar akses ditolak.
+        $response = $this->actingAs($manager)->get(route('reports.export', ['report' => 'outlet']));
+        $response->assertOk()->assertDownload('laporan-outlet-'.now($this->kendari->business->timezone)->startOfMonth()->toDateString().'_'.now($this->kendari->business->timezone)->toDateString().'.csv');
+        $csv = $response->streamedContent();
+        $this->assertStringContainsString('Outlet Kendari', $csv);
+        $this->assertStringNotContainsString('Outlet Baubau', $csv);
+
+        $this->get(route('reports.export', ['report' => 'outlet', 'outlet' => $this->baubau->id]))->assertSessionHasErrors('outlet');
+        $this->get(route('reports.export', ['report' => 'tidak-ada']))->assertSessionHasErrors('report');
     }
 }

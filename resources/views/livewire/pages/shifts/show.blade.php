@@ -33,7 +33,8 @@ new #[Layout('layouts.app')] class extends Component
 }; ?>
 
 <x-slot name="actions">
-    <button type="button" onclick="window.print()" class="btn btn-secondary !px-3 sm:!px-[18px]"><i class="fa-solid fa-print"></i><span class="hidden sm:inline">Cetak</span></button>
+    {{-- Halaman cetak terpisah (tab baru) agar bisa dicetak dari browser HP maupun desktop. --}}
+    <a href="{{ route('shifts.print', $shift) }}" target="_blank" rel="noopener" class="btn btn-secondary !px-3 sm:!px-[18px]"><i class="fa-solid fa-print"></i><span class="hidden sm:inline">Cetak</span></a>
 </x-slot>
 
 <div class="flex flex-col gap-5 max-w-5xl">

@@ -8,7 +8,6 @@ use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use Livewire\Volt\Component;
-use Symfony\Component\HttpFoundation\StreamedResponse;
 
 new #[Layout('layouts.app')] #[Title('Laporan')] class extends Component
 {
@@ -62,25 +61,6 @@ new #[Layout('layouts.app')] #[Title('Laporan')] class extends Component
         return (new ReportBuilder(auth()->user()->activeBusiness()->id, $this->outletIds(), $this->period()))->build($report);
     }
 
-    public function export(): StreamedResponse
-    {
-        $table = $this->table;
-        $name = 'laporan-'.$this->report.'-'.$this->from.'_'.$this->to.'.csv';
-
-        return response()->streamDownload(function () use ($table) {
-            $out = fopen('php://output', 'w');
-            fwrite($out, "\xEF\xBB\xBF"); // BOM agar Excel membaca UTF-8
-            fputcsv($out, array_column($table['columns'], 0), ';');
-            foreach ($table['rows'] as $row) {
-                fputcsv($out, $row, ';');
-            }
-            if ($table['totals']) {
-                fputcsv($out, $table['totals'], ';');
-            }
-            fclose($out);
-        }, $name, ['Content-Type' => 'text/csv; charset=UTF-8']);
-    }
-
     public function format(mixed $value, string $type): string
     {
         if ($value === null || $value === '') {
@@ -97,7 +77,10 @@ new #[Layout('layouts.app')] #[Title('Laporan')] class extends Component
 }; ?>
 
 <x-slot name="actions">
-    <button type="button" wire:click="export" class="btn btn-secondary !px-3 sm:!px-[18px]"><i class="fa-solid fa-file-csv"></i><span class="hidden sm:inline">Ekspor CSV</span></button>
+    {{-- Tombol ini di slot header (di luar komponen Livewire), jadi filter dibaca dari URL saat diklik
+         lalu diunduh lewat route GET biasa — berjalan di browser HP maupun desktop. --}}
+    <button type="button" x-data x-on:click="window.location.href = @js(route('reports.export')) + window.location.search"
+            class="btn btn-secondary !px-3 sm:!px-[18px]"><i class="fa-solid fa-file-csv"></i><span class="hidden sm:inline">Ekspor CSV</span></button>
 </x-slot>
 
 <div class="flex flex-col gap-5">

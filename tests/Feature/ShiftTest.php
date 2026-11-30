@@ -132,6 +132,8 @@ class ShiftTest extends TestCase
         $this->actingAs($this->kasir)->get(route('shifts.show', $shift))->assertOk();
         $this->actingAs(User::where('email', 'pabalu.supervisor@gmail.com')->sole())->get(route('shifts.show', $shift))->assertOk();
         $this->actingAs($otherKasir)->get(route('shifts.show', $shift))->assertForbidden();
+        $this->actingAs($otherKasir)->get(route('shifts.print', $shift))->assertForbidden();
+        $this->actingAs($this->kasir)->get(route('shifts.print', $shift))->assertOk()->assertSee('REKAP SHIFT KASIR')->assertSee('Kas ekspektasi');
         $this->actingAs(User::where('email', 'pabalu.dapur@gmail.com')->sole())->get(route('shifts.index'))->assertForbidden();
     }
 }

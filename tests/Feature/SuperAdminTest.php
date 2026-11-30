@@ -120,7 +120,7 @@ class SuperAdminTest extends TestCase
 
         $this->actingAs($this->admin);
         Volt::test('pages.admin.businesses.show', ['business' => $this->business])
-            ->call('openSuspend')
+            ->dispatch('business-suspend-open')
             ->set('reason', 'Tagihan belum dibayar')
             ->call('confirm')
             ->assertHasNoErrors();
@@ -134,7 +134,7 @@ class SuperAdminTest extends TestCase
         $this->getJson('/api/v1/me')->assertForbidden()->assertJsonPath('message', EnsureBusinessContext::SUSPENDED_MESSAGE);
 
         $this->actingAs($this->admin);
-        Volt::test('pages.admin.businesses.show', ['business' => $this->business->fresh()])->call('reactivate');
+        Volt::test('pages.admin.businesses.show', ['business' => $this->business->fresh()])->dispatch('business-reactivate');
         $this->actingAs($kasir->fresh())->get(route('pos'))->assertOk();
     }
 

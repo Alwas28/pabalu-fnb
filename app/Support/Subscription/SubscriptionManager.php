@@ -10,6 +10,7 @@ use App\Models\Plan;
 use App\Models\Subscription;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Mengganti paket bisnis dan menegakkan batas paket pada data yang sudah ada.
@@ -32,8 +33,9 @@ class SubscriptionManager
         ?int $maxOutletsOverride = null,
         ?int $maxUsersOverride = null,
         ?string $notes = null,
+        bool $clearRequest = true,
     ): array {
-        return DB::transaction(function () use ($business, $plan, $billingCycle, $endsAt, $extraFeatures, $maxOutletsOverride, $maxUsersOverride, $notes) {
+        return DB::transaction(function () use ($business, $plan, $billingCycle, $endsAt, $extraFeatures, $maxOutletsOverride, $maxUsersOverride, $notes, $clearRequest) {
             Subscription::updateOrCreate(['business_id' => $business->id], [
                 'plan_id' => $plan->id,
                 'billing_cycle' => $billingCycle,
@@ -43,12 +45,52 @@ class SubscriptionManager
                 'max_outlets_override' => $maxOutletsOverride,
                 'max_users_override' => $maxUsersOverride,
                 'notes' => $notes,
+                // Paket diatur super admin → permintaan owner dianggap sudah ditangani.
+                ...($clearRequest ? ['requested_plan_id' => null, 'requested_billing_cycle' => null, 'requested_at' => null] : []),
             ]);
 
             $business->unsetRelation('subscription')->forgetEntitlements();
 
             return $this->enforce($business);
         });
+    }
+
+    /**
+     * Catat permintaan paket dari owner. Paket bawaan (Free) tidak perlu diminta; paket lain
+     * menunggu aktivasi super admin setelah pembayaran, sementara bisnis tetap di paket saat ini.
+     *
+     * @throws ValidationException
+     */
+    public function requestPlan(Business $business, Plan $plan, ?string $billingCycle = null): void
+    {
+        if ($plan->business_type !== $business->type() || ! $plan->is_active || $plan->is_default) {
+            throw ValidationException::withMessages(['plan' => 'Paket ini tidak bisa dipilih.']);
+        }
+        if ($billingCycle !== null && ! array_key_exists($billingCycle, Subscription::CYCLES)) {
+            throw ValidationException::withMessages(['billing_cycle' => 'Siklus tagihan tidak dikenal.']);
+        }
+        if ($billingCycle === 'yearly' && $plan->price_yearly === null) {
+            $billingCycle = 'monthly';
+        }
+
+        $subscription = $business->subscription ?? new Subscription([
+            'business_id' => $business->id,
+            'plan_id' => Plan::defaultFor($business->type())?->id ?? $plan->id,
+        ]);
+
+        $subscription->fill([
+            'requested_plan_id' => $plan->id,
+            'requested_billing_cycle' => $plan->custom_pricing ? null : ($billingCycle ?? 'monthly'),
+            'requested_at' => now(),
+        ])->save();
+
+        $business->forgetEntitlements();
+    }
+
+    public function cancelRequest(Business $business): void
+    {
+        $business->subscription?->update(['requested_plan_id' => null, 'requested_billing_cycle' => null, 'requested_at' => null]);
+        $business->forgetEntitlements();
     }
 
     /**
@@ -92,8 +134,11 @@ class SubscriptionManager
         if (! $entitlements->has(Feature::OfflinePos)) {
             (clone $outlets)->update(['offline_enabled' => false]);
         }
-        if (! $entitlements->has(Feature::PaymentGateway) && $business->payment_gateway_enabled) {
-            $business->forceFill(['payment_gateway_enabled' => false])->save();
+        if (! $entitlements->has(Feature::PaymentGateway)) {
+            // Kredensial dibiarkan tersimpan agar bisa diaktifkan lagi oleh super admin setelah upgrade.
+            $business->newQuery()->whereKey($business->id)->update(['payment_gateway_enabled' => false]);
+            $business->payment_gateway_enabled = false;
+            $business->syncOriginalAttribute('payment_gateway_enabled');
         }
 
         return $deactivated;
@@ -120,7 +165,7 @@ class SubscriptionManager
                     return;
                 }
 
-                $this->assign($business, $default, notes: "Turun otomatis dari paket {$subscription->plan->name}: masa berlaku habis.");
+                $this->assign($business, $default, notes: "Turun otomatis dari paket {$subscription->plan->name}: masa berlaku habis.", clearRequest: false);
                 $count++;
             });
 

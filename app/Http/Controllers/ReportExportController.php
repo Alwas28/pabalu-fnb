@@ -5,13 +5,14 @@ namespace App\Http\Controllers;
 use App\Support\Reports\Excel\FinanceWorkbook;
 use App\Support\Reports\Excel\StockWorkbook;
 use App\Support\Reports\Period;
+use App\Support\Reports\ReportBuilder;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * Unduh laporan Excel (.xlsx). Hak akses dijaga di route: keuangan = finance.view, stok = inventory.manage.
+ * Unduh laporan Excel (.xlsx) & CSV. Hak akses dijaga di route: keuangan = finance.view, stok = inventory.manage, laporan = reports.view.
  * Outlet dibatasi pada outlet yang boleh diakses pengguna; tanpa ?outlet = semua outlet tersebut.
  */
 class ReportExportController extends Controller
@@ -31,6 +32,34 @@ class ReportExportController extends Controller
         [$period, $outletIds, $label] = $this->scope($request);
 
         return (new StockWorkbook($request->user()->activeBusiness()->name, $outletIds, $label, $period))->download();
+    }
+
+    /**
+     * Ekspor tabel halaman Laporan ke CSV (pemisah titik koma, UTF-8 dengan BOM agar terbaca Excel).
+     * Lewat GET biasa — bukan aksi Livewire — agar unduhan berjalan di browser HP maupun desktop.
+     */
+    public function csv(Request $request): StreamedResponse
+    {
+        $report = $request->validate([
+            'report' => ['nullable', Rule::in(array_keys(ReportBuilder::REPORTS))],
+        ])['report'] ?? 'daily';
+
+        [$period, $outletIds] = $this->scope($request);
+        $table = (new ReportBuilder($request->user()->activeBusiness()->id, $outletIds, $period))->build($report);
+        $name = 'laporan-'.$report.'-'.$period->from->toDateString().'_'.$period->to->toDateString().'.csv';
+
+        return response()->streamDownload(function () use ($table) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF");
+            fputcsv($out, array_column($table['columns'], 0), ';');
+            foreach ($table['rows'] as $row) {
+                fputcsv($out, $row, ';');
+            }
+            if ($table['totals']) {
+                fputcsv($out, $table['totals'], ';');
+            }
+            fclose($out);
+        }, $name, ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
     /**

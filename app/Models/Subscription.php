@@ -17,6 +17,7 @@ use Illuminate\Support\Carbon;
 #[Fillable([
     'business_id', 'plan_id', 'billing_cycle', 'starts_at', 'ends_at',
     'extra_features', 'max_outlets_override', 'max_users_override', 'notes',
+    'requested_plan_id', 'requested_billing_cycle', 'requested_at',
 ])]
 class Subscription extends Model
 {
@@ -32,6 +33,7 @@ class Subscription extends Model
             'extra_features' => 'array',
             'max_outlets_override' => 'integer',
             'max_users_override' => 'integer',
+            'requested_at' => 'datetime',
         ];
     }
 
@@ -43,6 +45,12 @@ class Subscription extends Model
     public function plan(): BelongsTo
     {
         return $this->belongsTo(Plan::class);
+    }
+
+    /** Paket yang diminta owner dan menunggu aktivasi super admin. */
+    public function requestedPlan(): BelongsTo
+    {
+        return $this->belongsTo(Plan::class, 'requested_plan_id');
     }
 
     /** Masa berlaku sudah lewat tetapi masih dalam masa tenggang. */

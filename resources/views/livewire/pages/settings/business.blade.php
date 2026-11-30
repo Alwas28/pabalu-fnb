@@ -1,6 +1,6 @@
 <?php
 
-use App\Enums\PaymentGateway;
+use App\Enums\Feature;
 use App\Enums\Permission;
 use App\Models\Business;
 use Illuminate\Validation\Rule;
@@ -18,13 +18,6 @@ new #[Layout('layouts.app')] #[Title('Bisnis & Outlet')] class extends Component
     public string $address = '';
     public string $timezone = 'Asia/Makassar';
 
-    // Payment gateway (opsional)
-    public bool $gatewayEnabled = false;
-    public string $gatewayProvider = '';
-    public bool $gatewaySandbox = true;
-    public string $gatewayServerKey = '';
-    public string $gatewayClientKey = '';
-    public bool $hasGatewayCredentials = false;
 
     public const TIMEZONES = [
         'Asia/Jakarta' => 'WIB (Asia/Jakarta)',
@@ -44,6 +37,7 @@ new #[Layout('layouts.app')] #[Title('Bisnis & Outlet')] class extends Component
         return $this->business->outlets()->get();
     }
 
+    /** Owner melihat status gateway; pengaktifan dilakukan tim Pabalu (super admin) sesuai paket langganan. */
     public function canManageGateway(): bool
     {
         return auth()->user()->hasPermission(Permission::ManagePaymentGateway);
@@ -59,10 +53,6 @@ new #[Layout('layouts.app')] #[Title('Bisnis & Outlet')] class extends Component
             'email' => (string) $b->email,
             'address' => (string) $b->address,
             'timezone' => $b->timezone,
-            'gatewayEnabled' => $b->payment_gateway_enabled,
-            'gatewayProvider' => (string) $b->payment_gateway_provider?->value,
-            'gatewaySandbox' => $b->payment_gateway_sandbox,
-            'hasGatewayCredentials' => ! empty($b->payment_gateway_credentials),
         ]);
     }
 
@@ -81,44 +71,6 @@ new #[Layout('layouts.app')] #[Title('Bisnis & Outlet')] class extends Component
         $this->dispatch('toast', type: 'success', message: 'Profil bisnis disimpan');
     }
 
-    public function saveGateway(): void
-    {
-        abort_unless($this->canManageGateway(), 403);
-
-        $this->validate([
-            'gatewayEnabled' => ['boolean'],
-            'gatewayProvider' => [Rule::requiredIf($this->gatewayEnabled), 'nullable', Rule::enum(PaymentGateway::class)],
-            'gatewaySandbox' => ['boolean'],
-            'gatewayServerKey' => [Rule::requiredIf($this->gatewayEnabled && ! $this->hasGatewayCredentials), 'nullable', 'string', 'max:255'],
-            'gatewayClientKey' => ['nullable', 'string', 'max:255'],
-        ], [
-            'gatewayProvider.required' => 'Pilih provider payment gateway.',
-            'gatewayServerKey.required' => 'Server key wajib diisi saat gateway diaktifkan.',
-        ]);
-
-        $business = $this->business;
-        $credentials = $business->payment_gateway_credentials ?? [];
-
-        // Kunci yang dikosongkan berarti "tetap gunakan yang tersimpan".
-        if ($this->gatewayServerKey !== '') {
-            $credentials['server_key'] = $this->gatewayServerKey;
-        }
-        if ($this->gatewayClientKey !== '') {
-            $credentials['client_key'] = $this->gatewayClientKey;
-        }
-
-        $business->update([
-            'payment_gateway_enabled' => $this->gatewayEnabled,
-            'payment_gateway_provider' => $this->gatewayProvider ?: null,
-            'payment_gateway_sandbox' => $this->gatewaySandbox,
-            'payment_gateway_credentials' => $credentials ?: null,
-        ]);
-
-        $this->reset('gatewayServerKey', 'gatewayClientKey');
-        $this->hasGatewayCredentials = ! empty($credentials);
-
-        $this->dispatch('toast', type: 'success', message: $this->gatewayEnabled ? 'Payment gateway diaktifkan' : 'Pengaturan payment gateway disimpan');
-    }
 }; ?>
 
 <x-slot name="actions">
@@ -245,61 +197,35 @@ new #[Layout('layouts.app')] #[Title('Bisnis & Outlet')] class extends Component
             </div>
         </form>
 
-        {{-- ── Payment gateway (opsional, khusus Owner) ── --}}
+        {{-- ── Payment gateway: status saja; diaktifkan tim Pabalu (super admin) sesuai paket ── --}}
         @if ($this->canManageGateway())
-            <form wire:submit="saveGateway" class="card animate-fadeUp d2">
+            @php $gatewayIncluded = $this->business->hasFeature(Feature::PaymentGateway); @endphp
+            <div class="card animate-fadeUp d2">
                 <div class="card-header">
                     <div class="card-title"><i class="fa-solid fa-plug"></i>Payment Gateway</div>
                     <span class="badge {{ $this->business->paymentGatewayActive() ? 'badge-green' : 'badge-gray' }}">
-                        {{ $this->business->paymentGatewayActive() ? 'Aktif' : 'Opsional · Nonaktif' }}
+                        {{ $this->business->paymentGatewayActive() ? 'Aktif' : 'Nonaktif' }}
                     </span>
                 </div>
-                <div class="card-body flex flex-col gap-4">
-                    <p class="text-[12.5px] text-pb-sub">
+                <div class="card-body flex flex-col gap-3 text-[12.5px]">
+                    <p class="text-pb-sub">
                         Tanpa payment gateway, pembayaran non-tunai (QRIS, kartu, transfer, e-wallet) tetap bisa dicatat manual oleh kasir.
-                        Aktifkan bila ingin pembayaran diverifikasi otomatis oleh provider.
                     </p>
-
-                    <x-toggle wire:model.live="gatewayEnabled" label="Aktifkan payment gateway" icon="fa-bolt"
-                              description="Berlaku untuk semua outlet di bisnis ini" />
-
-                    <div x-data x-show="$wire.gatewayEnabled" x-cloak class="flex flex-col gap-4">
-                        <div class="grid sm:grid-cols-2 gap-4">
-                            <div>
-                                <x-input-label for="gatewayProvider" value="Provider" />
-                                <select wire:model="gatewayProvider" id="gatewayProvider" class="f-input">
-                                    <option value="">— Pilih provider —</option>
-                                    @foreach (PaymentGateway::cases() as $provider)
-                                        <option value="{{ $provider->value }}">{{ $provider->label() }}</option>
-                                    @endforeach
-                                </select>
-                                <x-input-error :messages="$errors->get('gatewayProvider')" class="mt-1.5" />
-                            </div>
-                            <div class="flex items-end">
-                                <x-toggle wire:model="gatewaySandbox" label="Mode sandbox" description="Untuk uji coba" />
-                            </div>
+                    @if ($this->business->paymentGatewayActive())
+                        <div class="flex flex-wrap gap-x-6 gap-y-1">
+                            <span><span class="text-pb-muted">Provider:</span> <b>{{ $this->business->payment_gateway_provider->label() }}</b></span>
+                            <span><span class="text-pb-muted">Mode:</span> <b>{{ $this->business->payment_gateway_sandbox ? 'Sandbox (uji coba)' : 'Produksi' }}</b></span>
                         </div>
-                        <div>
-                            <x-input-label for="gatewayServerKey" value="Server key" />
-                            <x-text-input wire:model="gatewayServerKey" id="gatewayServerKey" type="password" autocomplete="off"
-                                          placeholder="{{ $hasGatewayCredentials ? '•••••••• (tersimpan — kosongkan bila tidak diubah)' : 'Masukkan server key' }}" />
-                            <x-input-error :messages="$errors->get('gatewayServerKey')" class="mt-1.5" />
-                        </div>
-                        <div>
-                            <x-input-label for="gatewayClientKey" value="Client key (opsional)" />
-                            <x-text-input wire:model="gatewayClientKey" id="gatewayClientKey" type="password" autocomplete="off"
-                                          placeholder="{{ $hasGatewayCredentials ? 'Kosongkan bila tidak diubah' : 'Masukkan client key' }}" />
-                            <p class="f-hint"><i class="fa-solid fa-lock mr-1"></i>Kunci disimpan terenkripsi dan tidak pernah ditampilkan kembali.</p>
-                        </div>
-                    </div>
-
-                    <div class="flex justify-end">
-                        <x-primary-button wire:loading.attr="disabled" wire:target="saveGateway">
-                            <i class="fa-solid fa-check"></i>Simpan Gateway
-                        </x-primary-button>
-                    </div>
+                    @endif
+                    @if (! $gatewayIncluded)
+                        <x-plan-hint :feature="Feature::PaymentGateway" />
+                    @elseif (! $this->business->paymentGatewayActive())
+                        <p><i class="fa-solid fa-circle-info mr-1 a-text"></i>Paket Anda sudah memuat Payment gateway. Hubungi tim Pabalu untuk mengaktifkannya; tim kami akan memasang akun provider Anda.</p>
+                    @else
+                        <p class="text-pb-muted">Perubahan provider atau kredensial dilakukan oleh tim Pabalu.</p>
+                    @endif
                 </div>
-            </form>
+            </div>
         @endif
     </div>
 </div>

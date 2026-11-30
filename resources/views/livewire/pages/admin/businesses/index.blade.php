@@ -17,7 +17,7 @@ new #[Layout('layouts.admin')] #[Title('Bisnis')] class extends Component
     #[Url(as: 'q')]
     public string $search = '';
 
-    /** '' = semua, 'active', 'suspended' */
+    /** '' = semua, 'active', 'suspended', 'requests' (menunggu aktivasi paket) */
     #[Url]
     public string $status = '';
 
@@ -32,7 +32,7 @@ new #[Layout('layouts.admin')] #[Title('Bisnis')] class extends Component
         $since = now()->subDays(30);
 
         return Business::query()
-            ->with(['owner', 'subscription.plan'])
+            ->with(['owner', 'subscription.plan', 'subscription.requestedPlan'])
             ->withCount(['outlets', 'memberships'])
             ->withCount(['orders as orders_30d' => fn ($q) => $q->where('placed_at', '>=', $since)->where('status', '!=', OrderStatus::Cancelled)])
             ->withSum(['orders as revenue_30d' => fn ($q) => $q->where('placed_at', '>=', $since)->where('status', '!=', OrderStatus::Cancelled)], 'total')
@@ -41,6 +41,7 @@ new #[Layout('layouts.admin')] #[Title('Bisnis')] class extends Component
                 ->orWhereHas('owner', fn ($q) => $q->where('name', 'like', '%'.$this->search.'%')->orWhere('email', 'like', '%'.$this->search.'%'))))
             ->when($this->status === 'active', fn ($q) => $q->whereNull('suspended_at'))
             ->when($this->status === 'suspended', fn ($q) => $q->whereNotNull('suspended_at'))
+            ->when($this->status === 'requests', fn ($q) => $q->whereHas('subscription', fn ($q) => $q->whereNotNull('requested_plan_id')))
             ->latest()
             ->paginate(20);
     }
@@ -60,6 +61,7 @@ new #[Layout('layouts.admin')] #[Title('Bisnis')] class extends Component
                 <option value="">Semua status</option>
                 <option value="active">Aktif</option>
                 <option value="suspended">Ditangguhkan</option>
+                <option value="requests">Menunggu aktivasi paket</option>
             </select>
         </div>
     </div>
@@ -81,7 +83,7 @@ new #[Layout('layouts.admin')] #[Title('Bisnis')] class extends Component
                         <td class="text-right">{{ $business->outlets_count }}</td>
                         <td class="text-right">{{ $business->memberships_count }}</td>
                         <td class="text-right whitespace-nowrap">{{ Money::format((int) $business->revenue_30d) }}<div class="text-[11px] text-pb-muted">{{ $business->orders_30d }} pesanan</div></td>
-                        <td class="text-[12.5px] whitespace-nowrap">{{ $business->entitlements()->planName() }}@if ($business->entitlements()->endsAt())<div class="text-[11px] text-pb-muted">s.d. {{ $business->entitlements()->endsAt()->timezone(config('app.admin_timezone'))->format('d/m/Y') }}</div>@endif</td>
+                        <td class="text-[12.5px] whitespace-nowrap">{{ $business->entitlements()->planName() }}@if ($business->subscription?->requestedPlan)<div><span class="badge badge-amber" title="Diajukan {{ $business->subscription->requested_at->timezone($tz)->format('d/m/Y H:i') }}">Minta {{ $business->subscription->requestedPlan->name }}</span></div>@endif@if ($business->entitlements()->endsAt())<div class="text-[11px] text-pb-muted">s.d. {{ $business->entitlements()->endsAt()->timezone(config('app.admin_timezone'))->format('d/m/Y') }}</div>@endif</td>
                         <td><span class="badge {{ $business->isSuspended() ? 'badge-red' : 'badge-green' }}">{{ $business->isSuspended() ? 'Ditangguhkan' : 'Aktif' }}</span></td>
                     </tr>
                 @empty

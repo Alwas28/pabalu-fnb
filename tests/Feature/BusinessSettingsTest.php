@@ -3,13 +3,13 @@
 namespace Tests\Feature;
 
 use App\Enums\KitchenMode;
-use App\Enums\PaymentGateway;
 use App\Enums\PaymentMethod;
 use App\Enums\ServiceType;
 use App\Enums\UserRole;
 use App\Models\Outlet;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Exceptions\MethodNotFoundException;
 use Livewire\Volt\Volt;
 use Tests\TestCase;
 
@@ -116,44 +116,16 @@ class BusinessSettingsTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_payment_gateway_is_optional_and_credentials_are_encrypted(): void
+    public function test_owner_only_sees_payment_gateway_status_and_cannot_change_it(): void
     {
         $owner = User::factory()->role(UserRole::Owner)->create();
         $this->actingAs($owner);
-        $business = $owner->activeBusiness();
 
-        $this->assertFalse($business->paymentGatewayActive());
+        $this->get(route('settings.business'))->assertOk()->assertSee('Payment Gateway')->assertSee('Hubungi tim Pabalu');
 
-        // Mengaktifkan butuh provider & server key.
-        Volt::test('pages.settings.business')
-            ->set('gatewayEnabled', true)
-            ->call('saveGateway')
-            ->assertHasErrors(['gatewayProvider', 'gatewayServerKey']);
-
-        Volt::test('pages.settings.business')
-            ->set('gatewayEnabled', true)
-            ->set('gatewayProvider', PaymentGateway::Midtrans->value)
-            ->set('gatewayServerKey', 'SB-Mid-server-secret')
-            ->call('saveGateway')
-            ->assertHasNoErrors();
-
-        $business->refresh();
-        $this->assertTrue($business->paymentGatewayActive());
-        $this->assertSame('SB-Mid-server-secret', $business->payment_gateway_credentials['server_key']);
-        $this->assertStringNotContainsString(
-            'SB-Mid-server-secret',
-            (string) $business->getRawOriginal('payment_gateway_credentials'),
-        );
-    }
-
-    public function test_admin_cannot_change_payment_gateway(): void
-    {
-        $this->actingAs(User::factory()->role(UserRole::BusinessAdmin)->create());
-
-        Volt::test('pages.settings.business')
-            ->set('gatewayEnabled', true)
-            ->call('saveGateway')
-            ->assertForbidden();
+        // Pengaturan gateway dipindah ke super admin: halaman owner tidak punya aksi untuk mengubahnya.
+        $this->expectException(MethodNotFoundException::class);
+        Volt::test('pages.settings.business')->call('saveGateway');
     }
 
     public function test_outlet_switcher_only_allows_assigned_outlets(): void

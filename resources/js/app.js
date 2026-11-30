@@ -134,6 +134,169 @@ document.addEventListener('alpine:init', () => {
         },
     }));
 
+    /**
+     * Atur foto sebelum diunggah: geser (drag / sentuh), zoom (slider, scroll, cubit dua jari),
+     * lalu dipotong persegi di browser menjadi JPEG dan diunggah ke properti Livewire `property`.
+     * Hasil foto selalu persegi sehingga tampil konsisten dari foto portrait maupun landscape.
+     */
+    Alpine.data('photoCropper', (property = 'photo', outputSize = 800) => ({
+        open: false,
+        busy: false,
+        src: null,
+        img: null,
+        frame: 0,
+        base: 1,
+        zoom: 1,
+        x: 0,
+        y: 0,
+        pointers: new Map(),
+        gesture: null,
+
+        pick() {
+            this.$refs.file.click();
+        },
+
+        choose(event) {
+            const file = event.target.files[0];
+            event.target.value = '';
+            if (! file) return;
+            if (! file.type.startsWith('image/')) {
+                toast('error', 'File harus berupa gambar (JPG atau PNG).');
+                return;
+            }
+
+            const url = URL.createObjectURL(file);
+            const img = new Image();
+            img.onload = () => {
+                this.img = img;
+                this.src = url;
+                this.open = true;
+                // Tunggu modal tampil agar ukuran frame bisa diukur.
+                requestAnimationFrame(() => this.$nextTick(() => this.reset()));
+            };
+            img.onerror = () => {
+                URL.revokeObjectURL(url);
+                toast('error', 'Gambar tidak bisa dibaca. Coba format JPG atau PNG.');
+            };
+            img.src = url;
+        },
+
+        get scale() {
+            return this.base * this.zoom;
+        },
+
+        get imageStyle() {
+            if (! this.img) return '';
+            const w = this.img.naturalWidth * this.scale;
+            const h = this.img.naturalHeight * this.scale;
+
+            return `width:${w}px;height:${h}px;transform:translate(${this.x}px,${this.y}px)`;
+        },
+
+        reset() {
+            this.frame = this.$refs.frame.clientWidth;
+            // Skala minimum: foto selalu menutupi seluruh frame persegi.
+            this.base = Math.max(this.frame / this.img.naturalWidth, this.frame / this.img.naturalHeight);
+            this.zoom = 1;
+            this.x = (this.frame - this.img.naturalWidth * this.scale) / 2;
+            this.y = (this.frame - this.img.naturalHeight * this.scale) / 2;
+        },
+
+        clamp() {
+            const w = this.img.naturalWidth * this.scale;
+            const h = this.img.naturalHeight * this.scale;
+            this.x = Math.min(0, Math.max(this.frame - w, this.x));
+            this.y = Math.min(0, Math.max(this.frame - h, this.y));
+        },
+
+        setZoom(value) {
+            const before = this.scale;
+            const center = this.frame / 2;
+            const imageX = (center - this.x) / before;
+            const imageY = (center - this.y) / before;
+
+            this.zoom = Math.min(4, Math.max(1, value));
+            this.x = center - imageX * this.scale;
+            this.y = center - imageY * this.scale;
+            this.clamp();
+        },
+
+        down(event) {
+            event.currentTarget.setPointerCapture?.(event.pointerId);
+            this.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+            this.startGesture();
+        },
+
+        move(event) {
+            if (! this.pointers.has(event.pointerId) || ! this.gesture) return;
+            this.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+            const points = [...this.pointers.values()];
+
+            if (points.length >= 2 && this.gesture.distance) {
+                const distance = Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y);
+                this.setZoom(this.gesture.zoom * distance / this.gesture.distance);
+            } else if (points.length === 1) {
+                this.x = this.gesture.x + points[0].x - this.gesture.px;
+                this.y = this.gesture.y + points[0].y - this.gesture.py;
+                this.clamp();
+            }
+        },
+
+        up(event) {
+            this.pointers.delete(event.pointerId);
+            this.startGesture();
+        },
+
+        startGesture() {
+            const points = [...this.pointers.values()];
+            this.gesture = points.length === 0 ? null : {
+                px: points[0].x,
+                py: points[0].y,
+                x: this.x,
+                y: this.y,
+                zoom: this.zoom,
+                distance: points.length >= 2 ? Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y) : 0,
+            };
+        },
+
+        wheel(event) {
+            this.setZoom(this.zoom - event.deltaY * 0.0015);
+        },
+
+        close() {
+            this.open = false;
+            this.pointers.clear();
+            this.gesture = null;
+            if (this.src) URL.revokeObjectURL(this.src);
+            this.src = null;
+            this.img = null;
+        },
+
+        apply() {
+            const canvas = document.createElement('canvas');
+            canvas.width = outputSize;
+            canvas.height = outputSize;
+            const context = canvas.getContext('2d');
+            context.fillStyle = '#ffffff';
+            context.fillRect(0, 0, outputSize, outputSize);
+            context.imageSmoothingQuality = 'high';
+            context.drawImage(this.img, -this.x / this.scale, -this.y / this.scale, this.frame / this.scale, this.frame / this.scale, 0, 0, outputSize, outputSize);
+
+            this.busy = true;
+            canvas.toBlob((blob) => {
+                if (! blob) {
+                    this.busy = false;
+                    toast('error', 'Foto gagal diproses. Coba gambar lain.');
+                    return;
+                }
+                const file = new File([blob], 'menu.jpg', { type: 'image/jpeg' });
+                this.$wire.upload(property, file,
+                    () => { this.busy = false; this.close(); },
+                    () => { this.busy = false; toast('error', 'Gagal mengunggah foto. Periksa koneksi lalu coba lagi.'); });
+            }, 'image/jpeg', 0.88);
+        },
+    }));
+
     Alpine.store('ui', {
         sidebarOpen: false,
         theme: storage.get('pabalu-theme', 'dark'),

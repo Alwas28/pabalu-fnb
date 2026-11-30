@@ -307,7 +307,7 @@ new #[Layout('layouts.app')] class extends Component
             <div class="card-title"><i class="fa-solid fa-mug-hot"></i>Informasi Menu</div>
         </div>
         <div class="card-body grid gap-5 sm:grid-cols-[150px_1fr]">
-            <div class="flex flex-col items-center gap-2">
+            <div class="flex flex-col items-center gap-2" x-data="photoCropper('photo')">
                 @php($preview = $photo ? $photo->temporaryUrl() : (! $removePhoto ? $menuItem?->imageUrl() : null))
                 <div class="w-[150px] h-[150px] rounded-2xl overflow-hidden border border-pb-border grid place-items-center bg-pb-surface2">
                     @if ($preview)
@@ -316,15 +316,53 @@ new #[Layout('layouts.app')] class extends Component
                         <i class="fa-solid fa-image text-3xl text-pb-muted"></i>
                     @endif
                 </div>
-                <label class="btn-ghost font-semibold cursor-pointer text-[12.5px]">
+                {{-- Foto dipilih → diatur dulu di kotak pemotong (geser & zoom) → diunggah sebagai JPEG persegi. --}}
+                <button type="button" x-on:click="pick()" class="btn-ghost font-semibold text-[12.5px]">
                     <i class="fa-solid fa-upload mr-1"></i>{{ $preview ? 'Ganti foto' : 'Unggah foto' }}
-                    <input type="file" wire:model="photo" accept="image/*" class="hidden">
-                </label>
+                </button>
+                <input type="file" x-ref="file" x-on:change="choose($event)" accept="image/*" class="hidden">
                 @if ($preview)
                     <button type="button" wire:click="clearPhoto" class="btn-ghost text-[12px]" style="color:#f87171">Hapus foto</button>
                 @endif
                 <div wire:loading wire:target="photo" class="text-[11px] text-pb-muted">Mengunggah…</div>
                 <x-input-error :messages="$errors->get('photo')" />
+
+                <template x-teleport="body">
+                    <div x-show="open" x-cloak x-transition.opacity class="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-4"
+                         x-on:keydown.escape.window="open && ! busy && close()">
+                        <div class="w-full max-w-[380px] rounded-2xl bg-pb-surface border border-pb-border shadow-2xl">
+                            <div class="px-5 py-4 border-b border-pb-border">
+                                <div class="font-display text-base font-bold text-pb-text">Atur Foto Menu</div>
+                                <div class="text-xs text-pb-muted mt-px">Geser foto untuk memilih bagian yang tampil, perbesar dengan slider atau cubit dua jari.</div>
+                            </div>
+                            <div class="p-5 flex flex-col gap-4">
+                                <div x-ref="frame" class="relative mx-auto w-full max-w-[300px] aspect-square overflow-hidden rounded-2xl bg-black select-none touch-none cursor-grab active:cursor-grabbing"
+                                     x-on:pointerdown.prevent="down($event)" x-on:pointermove="move($event)"
+                                     x-on:pointerup="up($event)" x-on:pointercancel="up($event)" x-on:wheel.prevent="wheel($event)">
+                                    <img x-bind:src="src" x-bind:style="imageStyle" alt="" draggable="false" class="absolute left-0 top-0 max-w-none pointer-events-none">
+                                    {{-- Garis bantu sepertiga --}}
+                                    <div class="pointer-events-none absolute inset-0 grid grid-cols-3 grid-rows-3">
+                                        @for ($i = 0; $i < 9; $i++)<div class="border border-white/15"></div>@endfor
+                                    </div>
+                                </div>
+                                <div class="flex items-center gap-3">
+                                    <i class="fa-solid fa-image text-pb-muted text-xs"></i>
+                                    <input type="range" min="1" max="4" step="0.01" x-bind:value="zoom" x-on:input="setZoom(+$event.target.value)" class="flex-1 accent-[var(--ac)]" aria-label="Perbesar foto">
+                                    <i class="fa-solid fa-image text-pb-muted text-base"></i>
+                                </div>
+                            </div>
+                            <div class="px-5 py-4 border-t border-pb-border flex items-center gap-2">
+                                <button type="button" x-on:click="reset()" class="btn-ghost text-[12px]" x-bind:disabled="busy"><i class="fa-solid fa-rotate-left mr-1"></i>Atur ulang</button>
+                                <div class="flex-1"></div>
+                                <x-secondary-button type="button" x-on:click="close()" x-bind:disabled="busy">Batal</x-secondary-button>
+                                <x-primary-button type="button" x-on:click="apply()" x-bind:disabled="busy">
+                                    <i class="fa-solid" x-bind:class="busy ? 'fa-spinner fa-spin' : 'fa-check'"></i>Gunakan Foto
+                                </x-primary-button>
+                            </div>
+                        </div>
+                    </div>
+                </template>
+
             </div>
 
             <div class="grid gap-4 sm:grid-cols-2 content-start">

@@ -59,7 +59,7 @@ enum Permission: string
             self::RecordExpenses => 'Mencatat pengeluaran outlet',
             self::ViewReports => 'Melihat laporan',
             self::ManageSettings => 'Mengelola bisnis & outlet',
-            self::ManagePaymentGateway => 'Mengatur payment gateway',
+            self::ManagePaymentGateway => 'Melihat status payment gateway (diaktifkan tim Pabalu sesuai paket)',
             self::ApproveRefunds => 'Menyetujui void & refund pesanan lunas',
             self::ManageRoles => 'Mengatur hak akses role',
             self::ManageSubscription => 'Mengelola paket langganan',
@@ -95,7 +95,6 @@ enum Permission: string
             self::ViewFinance => Feature::Finance,
             self::RecordExpenses => Feature::Expenses,
             self::ViewReports => Feature::Reports,
-            self::ManagePaymentGateway => Feature::PaymentGateway,
             self::ManageRoles => Feature::RolePermissions,
             default => null,
         };

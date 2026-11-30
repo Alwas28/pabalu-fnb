@@ -4,6 +4,7 @@ namespace App\Support\Admin;
 
 use App\Enums\BusinessType;
 use App\Enums\Feature;
+use App\Enums\PaymentGateway;
 use App\Enums\Permission;
 use App\Enums\UserRole;
 use App\Models\AdminActivity;
@@ -341,6 +342,56 @@ class PlatformAdmin
         ]));
 
         return $result;
+    }
+
+    /**
+     * Atur payment gateway sebuah bisnis. Hanya bisa diaktifkan bila paket langganan bisnis
+     * (atau fitur tambahannya) memuat Payment gateway. Kredensial disimpan terenkripsi;
+     * key yang dikosongkan berarti tidak diubah.
+     *
+     * @param  array{enabled?: bool, provider?: ?string, sandbox?: bool, server_key?: ?string, client_key?: ?string}  $input
+     *
+     * @throws ValidationException
+     */
+    public function saveGateway(Business $business, array $input): void
+    {
+        $enabled = (bool) ($input['enabled'] ?? false);
+        $hasCredentials = ! empty($business->payment_gateway_credentials['server_key'] ?? null);
+
+        if ($enabled && ! $business->forgetEntitlements()->hasFeature(Feature::PaymentGateway)) {
+            throw ValidationException::withMessages(['enabled' => "Paket {$business->entitlements()->planName()} tidak memuat Payment gateway. Ganti paket atau tambahkan sebagai fitur tambahan terlebih dahulu."]);
+        }
+
+        $data = Validator::make($input, [
+            'enabled' => ['boolean'],
+            'provider' => [Rule::requiredIf($enabled), 'nullable', Rule::enum(PaymentGateway::class)],
+            'sandbox' => ['boolean'],
+            'server_key' => [Rule::requiredIf($enabled && ! $hasCredentials), 'nullable', 'string', 'max:255'],
+            'client_key' => ['nullable', 'string', 'max:255'],
+        ], [
+            'provider.required' => 'Pilih provider payment gateway.',
+            'server_key.required' => 'Server key wajib diisi saat gateway diaktifkan.',
+        ])->validate();
+
+        $credentials = $business->payment_gateway_credentials ?? [];
+        foreach (['server_key', 'client_key'] as $key) {
+            if (filled($data[$key] ?? null)) {
+                $credentials[$key] = $data[$key];
+            }
+        }
+
+        $business->forceFill([
+            'payment_gateway_enabled' => $enabled,
+            'payment_gateway_provider' => $data['provider'] ?? null,
+            'payment_gateway_sandbox' => (bool) ($data['sandbox'] ?? true),
+            'payment_gateway_credentials' => $credentials ?: null,
+        ])->save();
+
+        AdminActivity::record('gateway.updated', $business, $business->name, [
+            'status' => $enabled ? 'Aktif' : 'Nonaktif',
+            'provider' => $business->payment_gateway_provider?->label() ?? '—',
+            'mode' => $business->payment_gateway_sandbox ? 'Sandbox' : 'Produksi',
+        ]);
     }
 
     /** Tegakkan batas paket pada semua bisnis pemakainya (termasuk bisnis tanpa langganan bila paket bawaan). */

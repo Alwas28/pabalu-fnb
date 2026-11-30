@@ -2,6 +2,7 @@
 
 use App\Enums\Feature;
 use App\Enums\OrderStatus;
+use App\Enums\PaymentGateway;
 use App\Enums\PaymentStatus;
 use App\Models\AdminActivity;
 use App\Models\Business;
@@ -12,6 +13,7 @@ use App\Support\Admin\PlatformAdmin;
 use App\Support\Money;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\On;
 use Livewire\Volt\Component;
 
 new #[Layout('layouts.admin')] class extends Component
@@ -32,6 +34,13 @@ new #[Layout('layouts.admin')] class extends Component
     public string $maxOutletsOverride = '';
     public string $maxUsersOverride = '';
     public string $planNotes = '';
+
+    // Form payment gateway (diaktifkan super admin sesuai paket)
+    public bool $gatewayEnabled = false;
+    public string $gatewayProvider = '';
+    public bool $gatewaySandbox = true;
+    public string $gatewayServerKey = '';
+    public string $gatewayClientKey = '';
 
     public function mount(Business $business): void
     {
@@ -92,13 +101,19 @@ new #[Layout('layouts.admin')] class extends Component
         $subscription = $this->business->subscription;
 
         $this->resetValidation();
-        $this->planId = (string) ($subscription?->plan_id ?? $this->business->entitlements()->plan?->id ?? '');
-        $this->billingCycle = (string) $subscription?->billing_cycle;
+        $this->planId = (string) ($subscription?->requested_plan_id ?? $subscription?->plan_id ?? $this->business->entitlements()->plan?->id ?? '');
+        $this->billingCycle = (string) ($subscription?->requested_plan_id ? $subscription->requested_billing_cycle : $subscription?->billing_cycle);
         $this->endsAt = (string) $subscription?->ends_at?->timezone($this->business->timezone)->toDateString();
         $this->extraFeatures = $subscription?->extra_features ?? [];
         $this->maxOutletsOverride = (string) $subscription?->max_outlets_override;
         $this->maxUsersOverride = (string) $subscription?->max_users_override;
         $this->planNotes = (string) $subscription?->notes;
+
+        // Permintaan owner: tanggal berakhir mengikuti siklus yang diminta.
+        if ($subscription?->requested_plan_id && $this->billingCycle !== '') {
+            $this->updatedBillingCycle($this->billingCycle);
+        }
+
         $this->dispatch('open-modal', name: 'business-plan');
     }
 
@@ -135,6 +150,34 @@ new #[Layout('layouts.admin')] class extends Component
         $this->dispatch('toast', type: 'success', message: 'Paket diganti ke '.$this->business->entitlements()->planName().($extra ? ". {$extra} dinonaktifkan karena melebihi kuota." : ''));
     }
 
+    public function openGateway(): void
+    {
+        $this->resetValidation();
+        $this->reset('gatewayServerKey', 'gatewayClientKey');
+        $this->gatewayEnabled = $this->business->payment_gateway_enabled;
+        $this->gatewayProvider = (string) $this->business->payment_gateway_provider?->value;
+        $this->gatewaySandbox = $this->business->payment_gateway_sandbox;
+        $this->dispatch('open-modal', name: 'business-gateway');
+    }
+
+    public function saveGateway(PlatformAdmin $admin): void
+    {
+        $admin->saveGateway($this->business, [
+            'enabled' => $this->gatewayEnabled,
+            'provider' => $this->gatewayProvider ?: null,
+            'sandbox' => $this->gatewaySandbox,
+            'server_key' => $this->gatewayServerKey ?: null,
+            'client_key' => $this->gatewayClientKey ?: null,
+        ]);
+
+        $this->reset('gatewayServerKey', 'gatewayClientKey');
+        $this->business->refresh();
+        unset($this->activities);
+        $this->dispatch('close-modal', name: 'business-gateway');
+        $this->dispatch('toast', type: 'success', message: $this->business->paymentGatewayActive() ? 'Payment gateway diaktifkan' : 'Pengaturan payment gateway disimpan');
+    }
+
+    #[On('business-suspend-open')]
     public function openSuspend(): void
     {
         $this->reset('reason', 'targetUserId');
@@ -169,8 +212,10 @@ new #[Layout('layouts.admin')] class extends Component
         unset($this->members, $this->activities);
     }
 
-    public function reactivate(PlatformAdmin $admin): void
+    #[On('business-reactivate')]
+    public function reactivate(): void
     {
+        $admin = app(PlatformAdmin::class);
         $admin->reactivateBusiness($this->business);
         $this->business->refresh();
         unset($this->activities);
@@ -203,12 +248,13 @@ new #[Layout('layouts.admin')] class extends Component
 @php $tz = config('app.admin_timezone'); $s = $this->stats; @endphp
 
 <x-slot name="actions">
+    {{-- Tombol di slot header berada di luar komponen Livewire: panggil lewat event, bukan wire:click. --}}
     @if ($business->isSuspended())
-        <button type="button" wire:click="reactivate" wire:confirm="Aktifkan kembali {{ $business->name }}? Semua anggotanya bisa memakai aplikasi lagi." class="btn btn-primary !px-3 sm:!px-[18px]">
+        <button type="button" x-data x-on:click="confirm(@js('Aktifkan kembali '.$business->name.'? Semua anggotanya bisa memakai aplikasi lagi.')) && Livewire.dispatch('business-reactivate')" class="btn btn-primary !px-3 sm:!px-[18px]">
             <i class="fa-solid fa-play"></i><span class="hidden sm:inline">Aktifkan Bisnis</span>
         </button>
     @else
-        <button type="button" wire:click="openSuspend" class="btn btn-secondary !px-3 sm:!px-[18px]" style="color:#f87171">
+        <button type="button" x-data x-on:click="Livewire.dispatch('business-suspend-open')" class="btn btn-secondary !px-3 sm:!px-[18px]" style="color:#f87171">
             <i class="fa-solid fa-ban"></i><span class="hidden sm:inline">Tangguhkan Bisnis</span>
         </button>
     @endif
@@ -267,11 +313,41 @@ new #[Layout('layouts.admin')] class extends Component
                 <div class="text-[11.5px] text-pb-muted">Pengguna aktif</div>
                 <div class="font-semibold">{{ $ent->activeUserCount() }} / {{ $ent->maxUsers() ?? '∞' }}</div>
             </div>
+            @php $request = $business->subscription?->requestedPlan; @endphp
+            @if ($request)
+                <div class="sm:col-span-4 rounded-xl a-bg-lt px-3 py-2.5 text-[12.5px] flex flex-wrap items-center gap-2">
+                    <i class="fa-solid fa-hourglass-half a-text"></i>
+                    <span class="flex-1">Owner meminta paket <b>{{ $request->name }}</b>{{ $business->subscription->requested_billing_cycle ? ' ('.Subscription::CYCLES[$business->subscription->requested_billing_cycle].')' : '' }}
+                        sejak {{ $business->subscription->requested_at->timezone($tz)->format('d/m/Y H:i') }}. Aktifkan lewat <b>Ganti Paket</b> setelah pembayaran diverifikasi.</span>
+                </div>
+            @endif
             @if ($sub?->notes || $sub?->extra_features)
                 <div class="sm:col-span-4 text-[12px] text-pb-muted">
                     @if ($sub->extra_features)<div><b>Fitur tambahan:</b> {{ collect(Feature::fromValues($sub->extra_features))->map->label()->join(', ') }}</div>@endif
                     @if ($sub->notes)<div><b>Catatan:</b> {{ $sub->notes }}</div>@endif
                 </div>
+            @endif
+        </div>
+    </div>
+
+    @php $gatewayIncluded = $ent->has(\App\Enums\Feature::PaymentGateway); @endphp
+    <div class="card animate-fadeUp">
+        <div class="card-header flex-wrap gap-3">
+            <div class="card-title"><i class="fa-solid fa-plug"></i>Payment Gateway</div>
+            <div class="flex items-center gap-2">
+                <span class="badge {{ $business->paymentGatewayActive() ? 'badge-green' : 'badge-gray' }}">{{ $business->paymentGatewayActive() ? 'Aktif' : 'Nonaktif' }}</span>
+                <button type="button" wire:click="openGateway" class="btn btn-secondary !py-1.5 !px-3"><i class="fa-solid fa-gear"></i>Atur</button>
+            </div>
+        </div>
+        <div class="card-body text-[12.5px] flex flex-wrap gap-x-6 gap-y-1">
+            @if ($business->paymentGatewayActive())
+                <span><span class="text-pb-muted">Provider:</span> <b>{{ $business->payment_gateway_provider->label() }}</b></span>
+                <span><span class="text-pb-muted">Mode:</span> <b>{{ $business->payment_gateway_sandbox ? 'Sandbox' : 'Produksi' }}</b></span>
+            @endif
+            @if ($gatewayIncluded)
+                <span class="text-pb-muted">Paket {{ $ent->planName() }} memuat Payment gateway.</span>
+            @else
+                <span class="text-pb-muted"><i class="fa-solid fa-lock mr-1"></i>Paket {{ $ent->planName() }} tidak memuat Payment gateway — ganti paket atau tambahkan sebagai fitur tambahan agar bisa diaktifkan.</span>
             @endif
         </div>
     </div>
@@ -414,6 +490,52 @@ new #[Layout('layouts.admin')] class extends Component
             <div class="px-6 py-4 border-t border-pb-border flex justify-end gap-2.5">
                 <x-secondary-button x-on:click="$dispatch('close')">Batal</x-secondary-button>
                 <x-primary-button wire:loading.attr="disabled" wire:target="savePlan"><i class="fa-solid fa-check"></i>Simpan Paket</x-primary-button>
+            </div>
+        </form>
+    </x-modal>
+
+    <x-modal name="business-gateway" maxWidth="lg" focusable>
+        <form wire:submit="saveGateway">
+            <div class="px-6 py-5 border-b border-pb-border">
+                <div class="font-display text-base font-bold text-pb-text">Payment Gateway {{ $business->name }}</div>
+                <div class="text-xs text-pb-muted mt-px">Hanya bisa diaktifkan bila paket bisnis memuat Payment gateway. Kredensial disimpan terenkripsi.</div>
+            </div>
+            <div class="px-6 py-5 flex flex-col gap-4">
+                <x-toggle wire:model.live="gatewayEnabled" label="Aktifkan payment gateway" icon="fa-bolt" />
+                <x-input-error :messages="$errors->get('enabled')" />
+                <div x-data x-show="$wire.gatewayEnabled" x-cloak class="flex flex-col gap-4">
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <div>
+                            <x-input-label for="gatewayProvider" value="Provider" />
+                            <select wire:model="gatewayProvider" id="gatewayProvider" class="f-input">
+                                <option value="">Pilih provider…</option>
+                                @foreach (PaymentGateway::cases() as $provider)
+                                    <option value="{{ $provider->value }}">{{ $provider->label() }}</option>
+                                @endforeach
+                            </select>
+                            <x-input-error :messages="$errors->get('provider')" class="mt-1.5" />
+                        </div>
+                        <div class="flex items-end">
+                            <x-toggle wire:model="gatewaySandbox" label="Mode sandbox" description="Untuk uji coba" />
+                        </div>
+                    </div>
+                    @php $hasCredentials = ! empty($business->payment_gateway_credentials['server_key'] ?? null); @endphp
+                    <div>
+                        <x-input-label for="gatewayServerKey" value="Server key" />
+                        <x-text-input wire:model="gatewayServerKey" id="gatewayServerKey" type="password" autocomplete="off"
+                                      placeholder="{{ $hasCredentials ? '•••••••• (tersimpan — kosongkan bila tidak diubah)' : 'Masukkan server key' }}" />
+                        <x-input-error :messages="$errors->get('server_key')" class="mt-1.5" />
+                    </div>
+                    <div>
+                        <x-input-label for="gatewayClientKey" value="Client key (opsional)" />
+                        <x-text-input wire:model="gatewayClientKey" id="gatewayClientKey" type="password" autocomplete="off"
+                                      placeholder="{{ $hasCredentials ? 'Kosongkan bila tidak diubah' : 'Masukkan client key' }}" />
+                    </div>
+                </div>
+            </div>
+            <div class="px-6 py-4 border-t border-pb-border flex justify-end gap-2.5">
+                <x-secondary-button x-on:click="$dispatch('close')">Batal</x-secondary-button>
+                <x-primary-button wire:loading.attr="disabled" wire:target="saveGateway"><i class="fa-solid fa-check"></i>Simpan</x-primary-button>
             </div>
         </form>
     </x-modal>

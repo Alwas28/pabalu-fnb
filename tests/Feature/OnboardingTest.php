@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\KitchenMode;
 use App\Enums\UserRole;
+use App\Models\Plan;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Volt\Volt;
@@ -46,6 +47,40 @@ class OnboardingTest extends TestCase
         $this->assertFalse($outlet->tables_enabled);
 
         $this->get('/dashboard')->assertOk();
+    }
+
+    public function test_onboarding_with_paid_plan_starts_on_free_and_records_the_request(): void
+    {
+        $user = User::factory()->create();
+        $this->actingAs($user);
+        $business = Plan::where('code', 'business')->sole();
+
+        Volt::test('pages.onboarding')
+            ->set('businessName', 'Kopi Senja')
+            ->set('outletName', 'Outlet Kendari')
+            ->set('planId', (string) $business->id)
+            ->set('billingCycle', 'yearly')
+            ->call('save')
+            ->assertHasNoErrors()
+            ->assertRedirect(route('subscription'));
+
+        $user->refresh()->forgetMembership();
+        $created = $user->activeBusiness();
+        $this->assertSame('Free', $created->entitlements()->planName());
+        $this->assertSame($business->id, $created->subscription->requested_plan_id);
+        $this->assertSame('yearly', $created->subscription->requested_billing_cycle);
+
+        $this->get(route('subscription'))->assertOk()->assertSee('Menunggu aktivasi paket Business');
+    }
+
+    public function test_onboarding_rejects_unknown_plan(): void
+    {
+        $this->actingAs(User::factory()->create());
+
+        Volt::test('pages.onboarding')
+            ->set('businessName', 'Kopi Senja')->set('outletName', 'Outlet Kendari')->set('planId', '999999')
+            ->call('save')
+            ->assertHasErrors('planId');
     }
 
     public function test_onboarding_requires_names(): void

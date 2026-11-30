@@ -7,6 +7,7 @@ use App\Support\Admin\PlatformAdmin;
 use App\Support\Money;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use Livewire\Volt\Component;
@@ -51,6 +52,7 @@ new #[Layout('layouts.admin')] #[Title('Paket Langganan')] class extends Compone
         return collect($this->businessType()->features())->groupBy(fn (Feature $f) => $f->group())->map->all()->all();
     }
 
+    #[On('plan-create')]
     public function create(): void
     {
         $this->resetValidation();
@@ -137,7 +139,8 @@ new #[Layout('layouts.admin')] #[Title('Paket Langganan')] class extends Compone
 }; ?>
 
 <x-slot name="actions">
-    <button type="button" wire:click="create" class="btn btn-primary !px-3 sm:!px-[18px]">
+    {{-- Tombol di slot header berada di luar komponen Livewire: panggil lewat event, bukan wire:click. --}}
+    <button type="button" x-data x-on:click="Livewire.dispatch('plan-create')" class="btn btn-primary !px-3 sm:!px-[18px]">
         <i class="fa-solid fa-plus"></i><span class="hidden sm:inline">Tambah Paket</span>
     </button>
 </x-slot>

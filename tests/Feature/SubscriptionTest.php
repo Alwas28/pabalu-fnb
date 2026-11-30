@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\Feature;
 use App\Enums\KitchenMode;
+use App\Enums\PaymentGateway;
 use App\Enums\Permission;
 use App\Models\AdminActivity;
 use App\Models\Business;
@@ -215,7 +216,7 @@ class SubscriptionTest extends TestCase
 
         $this->actingAs($admin);
         Volt::test('pages.admin.plans')
-            ->call('create')
+            ->dispatch('plan-create')
             ->set('name', 'Warung Plus')->set('code', 'warung-plus')->set('priceMonthly', '29000')
             ->set('maxOutlets', '1')->set('maxUsers', '3')->set('features', ['inventory', 'reports'])
             ->call('save')
@@ -226,7 +227,7 @@ class SubscriptionTest extends TestCase
         $this->assertSame(3, $plan->max_users);
 
         // Kode unik per jenis bisnis.
-        Volt::test('pages.admin.plans')->call('create')->set('name', 'Dobel')->set('code', 'starter')->call('save')->assertHasErrors('code');
+        Volt::test('pages.admin.plans')->dispatch('plan-create')->set('name', 'Dobel')->set('code', 'starter')->call('save')->assertHasErrors('code');
 
         // Mengubah paket yang dipakai bisnis langsung menegakkan kuotanya.
         $this->switchPlan('business');
@@ -270,5 +271,86 @@ class SubscriptionTest extends TestCase
 
         Volt::test('pages.admin.businesses.show', ['business' => $this->business])
             ->call('openPlan')->set('endsAt', now()->subDay()->toDateString())->call('savePlan')->assertHasErrors('ends_at');
+    }
+
+    public function test_super_admin_enables_payment_gateway_only_when_plan_includes_it(): void
+    {
+        $admin = User::where('email', UserSeeder::SUPER_ADMIN['email'])->sole();
+        $this->switchPlan('business');
+        $this->actingAs($admin);
+
+        $gateway = fn () => Volt::test('pages.admin.businesses.show', ['business' => $this->business->fresh()])
+            ->call('openGateway')
+            ->set('gatewayEnabled', true)
+            ->set('gatewayProvider', PaymentGateway::Midtrans->value)
+            ->set('gatewayServerKey', 'SB-Mid-server-secret');
+
+        $gateway()->call('saveGateway')->assertHasErrors('enabled');
+        $this->assertFalse($this->business->fresh()->paymentGatewayActive());
+
+        $this->switchPlan('professional');
+        $this->actingAs($admin);
+        Volt::test('pages.admin.businesses.show', ['business' => $this->business->fresh()])
+            ->call('openGateway')->set('gatewayEnabled', true)->set('gatewayProvider', '')->call('saveGateway')
+            ->assertHasErrors(['provider', 'server_key']);
+        $gateway()->call('saveGateway')->assertHasNoErrors();
+
+        $business = $this->business->fresh();
+        $this->assertTrue($business->paymentGatewayActive());
+        $this->assertSame('SB-Mid-server-secret', $business->payment_gateway_credentials['server_key']);
+        $this->assertStringNotContainsString('SB-Mid-server-secret', (string) $business->getRawOriginal('payment_gateway_credentials'));
+        $this->assertTrue(AdminActivity::where('action', 'gateway.updated')->exists());
+
+        // Turun ke paket tanpa Payment gateway → gateway dimatikan otomatis, kredensial tetap tersimpan.
+        $this->switchPlan('business');
+        $this->assertFalse($this->business->fresh()->paymentGatewayActive());
+        $this->assertNotEmpty($this->business->fresh()->payment_gateway_credentials);
+    }
+
+    public function test_owner_requests_plan_and_super_admin_activation_clears_the_request(): void
+    {
+        $this->switchPlan('starter');
+        $this->actingAs($this->owner->fresh());
+
+        Volt::test('pages.settings.subscription')
+            ->set('billingCycle', 'monthly')
+            ->call('requestPlan', $this->plan('professional')->id)
+            ->assertHasNoErrors()
+            ->assertSee('Menunggu aktivasi paket Professional');
+
+        $subscription = $this->business->subscription()->sole();
+        $this->assertSame($this->plan('professional')->id, $subscription->requested_plan_id);
+        // Permintaan belum mengubah hak paket.
+        $this->assertSame('Starter', $this->business->fresh()->entitlements()->planName());
+
+        // Paket bawaan tidak perlu diminta.
+        Volt::test('pages.settings.subscription')->call('requestPlan', $this->plan('free')->id)->assertHasErrors('plan');
+
+        $admin = User::where('email', UserSeeder::SUPER_ADMIN['email'])->sole();
+        $this->actingAs($admin)->get(route('admin.businesses.index', ['status' => 'requests']))->assertOk()->assertSee('Minta Professional');
+
+        Volt::test('pages.admin.businesses.show', ['business' => $this->business->fresh()])
+            ->call('openPlan')
+            ->assertSet('planId', (string) $this->plan('professional')->id)
+            ->assertSet('billingCycle', 'monthly')
+            ->call('savePlan')
+            ->assertHasNoErrors();
+
+        $subscription->refresh();
+        $this->assertSame($this->plan('professional')->id, $subscription->plan_id);
+        $this->assertNull($subscription->requested_plan_id);
+        $this->assertTrue($subscription->ends_at->isFuture());
+    }
+
+    public function test_owner_can_cancel_a_plan_request(): void
+    {
+        $this->switchPlan('free');
+        $this->actingAs($this->owner->fresh());
+
+        Volt::test('pages.settings.subscription')
+            ->call('requestPlan', $this->plan('business')->id)
+            ->call('cancelRequest');
+
+        $this->assertNull($this->business->subscription()->sole()->requested_plan_id);
     }
 }

@@ -63,6 +63,7 @@ class AdminActivity extends Model
             'plan.updated' => 'Paket langganan diubah',
             'plan.deleted' => 'Paket langganan dihapus',
             'subscription.changed' => 'Paket bisnis diganti',
+            'gateway.updated' => 'Payment gateway diatur',
             default => $this->action,
         };
     }

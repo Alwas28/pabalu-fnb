@@ -6,6 +6,7 @@ use App\Models\PurchaseOrder;
 use App\Support\Money;
 use App\Support\Purchasing\PurchaseService;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\On;
 use Livewire\Volt\Component;
 
 new #[Layout('layouts.app')] class extends Component
@@ -42,6 +43,7 @@ new #[Layout('layouts.app')] class extends Component
         $this->purchaseOrder = $this->purchaseOrder->fresh();
     }
 
+    #[On('po-order')]
     public function order(): void
     {
         app(PurchaseService::class)->markOrdered($this->purchaseOrder);
@@ -56,6 +58,7 @@ new #[Layout('layouts.app')] class extends Component
         $this->dispatch('toast', type: 'success', message: 'PO dibatalkan');
     }
 
+    #[On('po-receive-open')]
     public function openReceive(): void
     {
         $this->resetValidation();
@@ -75,6 +78,7 @@ new #[Layout('layouts.app')] class extends Component
         $this->dispatch('toast', type: 'success', message: 'Barang diterima, stok bertambah');
     }
 
+    #[On('po-pay-open')]
     public function openPay(): void
     {
         $this->resetValidation();
@@ -121,15 +125,16 @@ new #[Layout('layouts.app')] class extends Component
 }; ?>
 
 <x-slot name="actions">
+    {{-- Tombol di slot header berada di luar komponen Livewire: panggil lewat event, bukan wire:click. --}}
     @if ($purchaseOrder->isEditable())
         <a href="{{ route('purchasing.edit', $purchaseOrder) }}" wire:navigate class="btn btn-secondary !px-3 sm:!px-[18px]"><i class="fa-solid fa-pen"></i><span class="hidden sm:inline">Ubah</span></a>
-        <button type="button" wire:click="order" class="btn btn-primary !px-3 sm:!px-[18px]"><i class="fa-solid fa-paper-plane"></i><span class="hidden sm:inline">Pesan</span></button>
+        <button type="button" x-data x-on:click="Livewire.dispatch('po-order')" class="btn btn-primary !px-3 sm:!px-[18px]"><i class="fa-solid fa-paper-plane"></i><span class="hidden sm:inline">Pesan</span></button>
     @endif
     @if ($purchaseOrder->canReceive())
-        <button type="button" wire:click="openReceive" class="btn btn-primary !px-3 sm:!px-[18px]"><i class="fa-solid fa-dolly"></i><span class="hidden sm:inline">Terima Barang</span></button>
+        <button type="button" x-data x-on:click="Livewire.dispatch('po-receive-open')" class="btn btn-primary !px-3 sm:!px-[18px]"><i class="fa-solid fa-dolly"></i><span class="hidden sm:inline">Terima Barang</span></button>
     @endif
     @if ($purchaseOrder->outstanding() > 0)
-        <button type="button" wire:click="openPay" class="btn btn-secondary !px-3 sm:!px-[18px]"><i class="fa-solid fa-money-check-dollar"></i><span class="hidden sm:inline">Bayar</span></button>
+        <button type="button" x-data x-on:click="Livewire.dispatch('po-pay-open')" class="btn btn-secondary !px-3 sm:!px-[18px]"><i class="fa-solid fa-money-check-dollar"></i><span class="hidden sm:inline">Bayar</span></button>
     @endif
 </x-slot>
 

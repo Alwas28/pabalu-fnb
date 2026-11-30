@@ -150,10 +150,10 @@ class PurchasingTest extends TestCase
         $this->assertSame(PurchaseStatus::Ordered, $po->status);
 
         Volt::test('pages.purchasing.show', ['purchaseOrder' => $po])
-            ->call('openReceive')
+            ->dispatch('po-receive-open')
             ->call('saveReceive')
             ->assertHasNoErrors()
-            ->call('openPay')
+            ->dispatch('po-pay-open')
             ->call('savePay')
             ->assertHasNoErrors();
 

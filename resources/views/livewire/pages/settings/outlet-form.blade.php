@@ -515,7 +515,7 @@ new #[Layout('layouts.app')] class extends Component
             <x-input-error :messages="$errors->get('paymentMethods')" />
             @can('payment-gateway.manage')
                 <p class="f-hint !mt-0">
-                    <i class="fa-solid fa-circle-info mr-1"></i>Payment gateway bersifat opsional dan diatur di
+                    <i class="fa-solid fa-circle-info mr-1"></i>Payment gateway bersifat opsional dan diaktifkan tim Pabalu sesuai paket langganan. Lihat statusnya di
                     <a href="{{ route('settings.business') }}" wire:navigate class="link">pengaturan bisnis</a>.
                 </p>
             @endcan
