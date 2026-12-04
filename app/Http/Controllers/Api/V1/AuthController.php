@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Middleware\EnsureAccountIsActive;
 use App\Http\Resources\V1\MeResource;
 use App\Models\User;
+use App\Support\Auth\SsoAccounts;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -35,6 +36,29 @@ class AuthController extends Controller
             ]);
         }
 
+        return $this->issueToken($user, $data['device_name']);
+    }
+
+    /**
+     * Login kasir lewat Akun Pabalu (SSO pabalu.id): aplikasi masuk ke SSO dengan PKCE, lalu menukar
+     * access token SSO dengan token API kasir. Hanya akun yang sudah terdaftar di bisnis yang boleh masuk.
+     */
+    public function sso(Request $request, SsoAccounts $accounts): JsonResponse
+    {
+        abort_unless(SsoAccounts::enabled(), 404, 'Login Akun Pabalu belum diaktifkan di server ini.');
+
+        $data = $request->validate([
+            'access_token' => ['required', 'string', 'max:4096'],
+            'device_name' => ['required', 'string', 'max:100'],
+        ]);
+
+        $user = $accounts->resolve($accounts->profileFromToken($data['access_token']), allowCreate: false);
+
+        return $this->issueToken($user, $data['device_name']);
+    }
+
+    private function issueToken(User $user, string $deviceName): JsonResponse
+    {
         if ($user->isDeactivated()) {
             abort(403, EnsureAccountIsActive::MESSAGE);
         }
@@ -47,7 +71,7 @@ class AuthController extends Controller
             abort(403, 'Akun ini tidak memiliki akses kasir.');
         }
 
-        $token = $user->createToken($data['device_name'], ['pos']);
+        $token = $user->createToken($deviceName, ['pos']);
 
         return response()->json([
             'token' => $token->plainTextToken,

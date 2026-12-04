@@ -37,8 +37,10 @@ new #[Layout('layouts.guest')] #[Title('Masuk')] class extends Component
     <x-auth-session-status class="mb-4" :status="session('status')" />
 
     <x-input-error :messages="$errors->get('google')" class="mb-4" />
+    <x-input-error :messages="$errors->get('sso')" class="mb-4" />
 
-    @if (filled(config('services.google.client_id')))
+    @if (filled(config('services.google.client_id')) || \App\Support\Auth\SsoAccounts::enabled())
+        <x-sso-button label="Masuk dengan Akun Pabalu" class="mb-2.5" />
         <x-google-button label="Masuk dengan Google" />
 
         <div class="flex items-center gap-3 my-5 text-[12px] text-pb-muted">

@@ -187,6 +187,16 @@ pajak termasuk harga (prices_include_tax = true):
       </div>
 
       <div class="ep">
+        <div class="ep-head"><span class="method post">POST</span><span class="path">/auth/sso</span></div>
+        <p>Login dengan Akun Pabalu (SSO pabalu.id). Aplikasi masuk ke pabalu.id dengan OAuth2 <i>Authorization Code + PKCE</i>, lalu mengirim access token SSO ke sini untuk ditukar dengan token kasir. Respons sama dengan <code>/auth/login</code>. Hanya akun yang sudah terdaftar di sebuah bisnis yang bisa masuk.</p>
+        <div class="tbl-wrap"><table><tbody>
+          <tr><td>access_token<span class="req">wajib</span></td><td>Access token dari <code>https://pabalu.id/oauth/token</code>.</td></tr>
+          <tr><td>device_name<span class="req">wajib</span></td><td>Nama perangkat, maks. 100 karakter.</td></tr>
+        </tbody></table></div>
+        <p>Gagal: 422 token tidak valid/kedaluwarsa (<code>access_token</code>) atau akun belum terdaftar di bisnis (<code>sso</code>), 403 akun nonaktif atau tanpa akses kasir, 404 SSO belum diaktifkan.</p>
+      </div>
+
+      <div class="ep">
         <div class="ep-head"><span class="method post">POST</span><span class="path">/auth/logout</span></div>
         <p>Mencabut token yang sedang dipakai (perangkat ini saja).</p>
       </div>

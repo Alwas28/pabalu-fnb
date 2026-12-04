@@ -35,6 +35,20 @@ return [
         ],
     ],
 
+    /*
+     * SSO Akun Pabalu (Laravel Passport di pabalu.id). Kosongkan client_id untuk menyembunyikan tombolnya.
+     * user_path: endpoint (auth:api) yang mengembalikan id, name, email, email_verified_at.
+     * logout_url (opsional): logout terpusat, dipanggil dengan ?redirect=<url aplikasi ini>.
+     */
+    'pabalu_sso' => [
+        'url' => env('PABALU_SSO_URL', 'https://pabalu.id'),
+        'client_id' => env('PABALU_SSO_CLIENT_ID'),
+        'client_secret' => env('PABALU_SSO_CLIENT_SECRET'),
+        'redirect' => env('PABALU_SSO_REDIRECT_URI', '/auth/sso/callback'),
+        'user_path' => env('PABALU_SSO_USER_PATH', '/api/user'),
+        'logout_url' => env('PABALU_SSO_LOGOUT_URL'),
+    ],
+
     /* Daftar & masuk dengan Google (Laravel Socialite). Kosongkan client_id untuk menyembunyikan tombol Google. */
     'google' => [
         'client_id' => env('GOOGLE_CLIENT_ID'),

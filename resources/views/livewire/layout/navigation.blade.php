@@ -32,9 +32,10 @@ new class extends Component
      */
     public function logout(Logout $logout): void
     {
-        $logout();
+        $target = $logout();
 
-        $this->redirect('/', navigate: true);
+        // Logout SSO berada di domain lain → redirect penuh (tanpa wire:navigate).
+        $this->redirect($target, navigate: $target === '/');
     }
 }; ?>
 

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Auth\GoogleAuthController;
+use App\Http\Controllers\Auth\SsoAuthController;
 use App\Http\Controllers\Auth\VerifyEmailController;
 use Illuminate\Support\Facades\Route;
 use Livewire\Volt\Volt;
@@ -11,6 +12,15 @@ Route::middleware('guest')->group(function () {
 
     Volt::route('login', 'pages.auth.login')
         ->name('login');
+
+    // Masuk / daftar dengan Akun Pabalu (SSO pabalu.id).
+    Route::get('auth/sso/redirect', [SsoAuthController::class, 'redirect'])
+        ->middleware('throttle:20,1')
+        ->name('auth.sso.redirect');
+
+    Route::get('auth/sso/callback', [SsoAuthController::class, 'callback'])
+        ->middleware('throttle:20,1')
+        ->name('auth.sso.callback');
 
     // Daftar & masuk dengan akun Google.
     Route::get('auth/google/redirect', [GoogleAuthController::class, 'redirect'])
