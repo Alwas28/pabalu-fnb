@@ -36,6 +36,11 @@ class AuthController extends Controller
             ]);
         }
 
+        // SSO diwajibkan: aplikasi kasir masuk lewat Akun Pabalu (POST auth/sso).
+        if (! SsoAccounts::passwordLoginAllowed($user)) {
+            throw ValidationException::withMessages(['email' => SsoAccounts::PASSWORD_LOGIN_MESSAGE]);
+        }
+
         return $this->issueToken($user, $data['device_name']);
     }
 

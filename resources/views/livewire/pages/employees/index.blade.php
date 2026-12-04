@@ -3,8 +3,11 @@
 use App\Enums\UserRole;
 use App\Models\BusinessUser;
 use App\Models\User;
+use App\Notifications\StaffInvitation;
+use App\Support\Auth\SsoAccounts;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
@@ -122,7 +125,8 @@ new #[Layout('layouts.app')] #[Title('Karyawan')] class extends Component
         $this->validate([
             'name' => [$editing || $existingUser ? 'nullable' : 'required', 'string', 'max:120'],
             'email' => [$editing ? 'nullable' : 'required', 'email', 'max:255'],
-            'password' => [$editing || $existingUser ? 'nullable' : 'required', Password::defaults()],
+            // SSO diwajibkan: karyawan masuk dengan Akun Pabalu, tidak perlu password awal.
+            'password' => [$editing || $existingUser || SsoAccounts::enforced() ? 'nullable' : 'required', Password::defaults()],
             'role' => ['required', Rule::in(array_map(fn (UserRole $r) => $r->value, $this->assignableRoles))],
             'outletIds' => [Rule::requiredIf($this->roleNeedsOutlets()), 'array'],
             'outletIds.*' => [Rule::in($this->outlets->pluck('id')->map(fn ($id) => (string) $id)->all())],
@@ -145,7 +149,9 @@ new #[Layout('layouts.app')] #[Title('Karyawan')] class extends Component
         $role = UserRole::from($this->role);
         $outletIds = $role->coversAllOutlets() ? [] : array_map('intval', $this->outletIds);
 
-        DB::transaction(function () use ($editing, $existingUser, $role, $outletIds) {
+        $invitee = null;
+
+        DB::transaction(function () use ($editing, $existingUser, $role, $outletIds, &$invitee) {
             if ($editing) {
                 $member = $editing;
                 $member->update(['role' => $role, 'is_active' => $this->isActive]);
@@ -153,10 +159,15 @@ new #[Layout('layouts.app')] #[Title('Karyawan')] class extends Component
                 // Email baru → buat akun dengan password awal; email terdaftar → tautkan akun yang ada.
                 $user = $existingUser ?? User::forceCreate([
                     'name' => $this->name,
-                    'email' => $this->email,
-                    'password' => Hash::make($this->password),
+                    'email' => Str::lower(trim($this->email)),
+                    // SSO diwajibkan -> password acak (tidak dipakai); karyawan masuk lewat Akun Pabalu.
+                    'password' => Hash::make(SsoAccounts::enforced() ? Str::random(48) : $this->password),
                     'email_verified_at' => now(),
                 ]);
+
+                if (SsoAccounts::enforced() && $user->sso_id === null) {
+                    $invitee = $user;
+                }
 
                 $member = BusinessUser::create([
                     'business_id' => $this->business()->id,
@@ -178,6 +189,17 @@ new #[Layout('layouts.app')] #[Title('Karyawan')] class extends Component
         });
 
         $label = $editing ? 'Perubahan '.$editing->user->name.' disimpan' : ($existingUser ? 'Akun '.$existingUser->email.' ditambahkan ke tim' : 'Anggota tim ditambahkan');
+
+        // Undang karyawan yang belum tertaut Akun Pabalu agar mendaftar/masuk di pabalu.id dengan email ini.
+        if ($invitee !== null) {
+            try {
+                $invitee->notify(new StaffInvitation($this->business()->name, $role->label(), auth()->user()->name));
+                $label .= '. Undangan Akun Pabalu dikirim ke '.$invitee->email;
+            } catch (\Throwable $e) {
+                report($e);
+                $label .= '. Undangan email gagal dikirim; minta karyawan mendaftar di pabalu.id dengan email '.$invitee->email;
+            }
+        }
 
         $this->dispatch('close-modal', name: 'member-form');
         $this->dispatch('toast', type: 'success', message: $label);
@@ -323,7 +345,13 @@ new #[Layout('layouts.app')] #[Title('Karyawan')] class extends Component
                         <x-input-label for="email" value="Email" />
                         <x-text-input wire:model.blur="email" id="email" type="email" placeholder="nama@gmail.com" required />
                         <x-input-error :messages="$errors->get('email')" class="mt-1.5" />
-                        <p class="f-hint">Jika email sudah punya akun Pabalu, akun tersebut langsung ditautkan ke bisnis ini.</p>
+                        <p class="f-hint">
+                            @if (\App\Support\Auth\SsoAccounts::enforced())
+                                Karyawan masuk dengan Akun Pabalu memakai email ini. Undangan dikirim otomatis bila belum punya akun.
+                            @else
+                                Jika email sudah punya akun Pabalu, akun tersebut langsung ditautkan ke bisnis ini.
+                            @endif
+                        </p>
                     </div>
                     <div class="grid sm:grid-cols-2 gap-4">
                         <div>
@@ -331,11 +359,13 @@ new #[Layout('layouts.app')] #[Title('Karyawan')] class extends Component
                             <x-text-input wire:model="name" id="name" />
                             <x-input-error :messages="$errors->get('name')" class="mt-1.5" />
                         </div>
-                        <div>
-                            <x-input-label for="password" value="Password awal" />
-                            <x-text-input wire:model="password" id="password" type="password" autocomplete="new-password" />
-                            <x-input-error :messages="$errors->get('password')" class="mt-1.5" />
-                        </div>
+                        @unless (\App\Support\Auth\SsoAccounts::enforced())
+                            <div>
+                                <x-input-label for="password" value="Password awal" />
+                                <x-text-input wire:model="password" id="password" type="password" autocomplete="new-password" />
+                                <x-input-error :messages="$errors->get('password')" class="mt-1.5" />
+                            </div>
+                        @endunless
                     </div>
                 @endunless
 

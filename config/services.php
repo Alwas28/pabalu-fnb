@@ -47,6 +47,8 @@ return [
         'redirect' => env('PABALU_SSO_REDIRECT_URI', '/auth/sso/callback'),
         'user_path' => env('PABALU_SSO_USER_PATH', '/api/user'),
         'logout_url' => env('PABALU_SSO_LOGOUT_URL'),
+        // true: semua akun (termasuk karyawan) wajib masuk lewat Akun Pabalu; login password hanya untuk super admin.
+        'enforce' => (bool) env('PABALU_SSO_ENFORCE', true),
     ],
 
     /* Daftar & masuk dengan Google (Laravel Socialite). Kosongkan client_id untuk menyembunyikan tombol Google. */

@@ -67,10 +67,44 @@ class SsoAccounts
             throw ValidationException::withMessages(['sso' => 'Email ini sudah tertaut ke akun Pabalu lain.']);
         }
 
-        $user->forceFill(['sso_id' => $ssoId, 'email_verified_at' => $user->email_verified_at ?? now()])->save();
+        $user->forceFill(['sso_id' => $ssoId, 'email_verified_at' => $user->email_verified_at ?? now()]);
+        $this->syncProfile($user, $profile, $email);
+        $user->save();
 
         return $user;
     }
+
+    /**
+     * Nama & email mengikuti pabalu.id (sumber identitas). Email hanya diganti bila belum dipakai akun lokal lain.
+     *
+     * @param  array<string, mixed>  $profile
+     */
+    private function syncProfile(User $user, array $profile, string $email): void
+    {
+        $name = Str::limit(trim((string) ($profile['name'] ?? '')), 255, '');
+
+        if ($name !== '') {
+            $user->name = $name;
+        }
+
+        if ($user->email !== $email && ! User::where('email', $email)->whereKeyNot($user->getKey())->exists()) {
+            $user->email = $email;
+        }
+    }
+
+    /** Wajib Akun Pabalu: karyawan pun masuk lewat SSO (PABALU_SSO_ENFORCE, bawaan aktif). */
+    public static function enforced(): bool
+    {
+        return self::enabled() && (bool) config('services.pabalu_sso.enforce', true);
+    }
+
+    /** Login email + password lokal: hanya bila SSO tidak diwajibkan, atau untuk super admin (akses darurat). */
+    public static function passwordLoginAllowed(User $user): bool
+    {
+        return ! self::enforced() || $user->isSuperAdmin();
+    }
+
+    public const PASSWORD_LOGIN_MESSAGE = 'Akun ini masuk lewat Akun Pabalu. Gunakan tombol "Masuk dengan Akun Pabalu"; belum punya? Daftar di pabalu.id memakai email ini.';
 
     /**
      * Ambil profil dari SSO memakai access token (dipakai aplikasi kasir yang login lewat PKCE).

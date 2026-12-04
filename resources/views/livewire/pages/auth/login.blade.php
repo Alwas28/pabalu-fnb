@@ -28,9 +28,13 @@ new #[Layout('layouts.guest')] #[Title('Masuk')] class extends Component
 }; ?>
 
 <div>
+    @php($ssoEnforced = \App\Support\Auth\SsoAccounts::enforced())
+
     <div class="mb-6">
         <h2 class="font-display text-2xl font-bold text-pb-text">Masuk ke akunmu</h2>
-        <p class="text-[13px] text-pb-muted mt-1">Gunakan email dan password yang terdaftar.</p>
+        <p class="text-[13px] text-pb-muted mt-1">
+            {{ $ssoEnforced ? 'Owner & karyawan masuk dengan Akun Pabalu, memakai email yang didaftarkan owner.' : 'Gunakan email dan password yang terdaftar.' }}
+        </p>
     </div>
 
     <!-- Session Status -->
@@ -39,8 +43,18 @@ new #[Layout('layouts.guest')] #[Title('Masuk')] class extends Component
     <x-input-error :messages="$errors->get('google')" class="mb-4" />
     <x-input-error :messages="$errors->get('sso')" class="mb-4" />
 
-    @if (\App\Support\Auth\SsoAccounts::enabled())
-        {{-- Akun dikelola di pabalu.id (termasuk login Google). Form password tetap untuk karyawan yang ditambahkan owner. --}}
+    @if ($ssoEnforced)
+        {{-- Semua akun dikelola di pabalu.id (termasuk login Google). Password lokal hanya untuk super admin. --}}
+        <x-sso-button label="Masuk dengan Akun Pabalu" />
+
+        <p class="text-center text-[13px] text-pb-muted mt-4">
+            Belum punya Akun Pabalu? <a href="{{ \App\Support\Auth\SsoAccounts::registerUrl() }}" class="link">Daftar di pabalu.id</a>
+        </p>
+
+        <details class="mt-6 border-t border-pb-border pt-4" @if ($errors->has('form.email') || $errors->has('form.password')) open @endif>
+            <summary class="cursor-pointer text-[12px] text-pb-muted select-none">Masuk dengan password (khusus admin aplikasi)</summary>
+            <div class="mt-4">
+    @elseif (\App\Support\Auth\SsoAccounts::enabled())
         <x-sso-button label="Masuk dengan Akun Pabalu" />
 
         <div class="flex items-center gap-3 my-5 text-[12px] text-pb-muted">
@@ -59,7 +73,7 @@ new #[Layout('layouts.guest')] #[Title('Masuk')] class extends Component
         <div>
             <x-input-label for="email" value="Email" />
             <x-text-input wire:model="form.email" id="email" type="email" name="email"
-                          placeholder="nama@usaha.com" required autofocus autocomplete="username" />
+                          placeholder="nama@usaha.com" required :autofocus="! $ssoEnforced" autocomplete="username" />
             <x-input-error :messages="$errors->get('form.email')" class="mt-1.5" />
         </div>
 
@@ -96,7 +110,9 @@ new #[Layout('layouts.guest')] #[Title('Masuk')] class extends Component
             Masuk
         </x-primary-button>
 
-        @if (\App\Support\Auth\SsoAccounts::enabled())
+        @if ($ssoEnforced)
+            {{-- tautan daftar sudah di atas --}}
+        @elseif (\App\Support\Auth\SsoAccounts::enabled())
             <p class="text-center text-[13px] text-pb-muted">
                 Belum punya akun? <a href="{{ \App\Support\Auth\SsoAccounts::registerUrl() }}" class="link">Daftar di pabalu.id</a>
             </p>
@@ -106,4 +122,9 @@ new #[Layout('layouts.guest')] #[Title('Masuk')] class extends Component
             </p>
         @endif
     </form>
+
+    @if ($ssoEnforced)
+            </div>
+        </details>
+    @endif
 </div>

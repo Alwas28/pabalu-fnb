@@ -3,6 +3,7 @@
 namespace App\Livewire\Forms;
 
 use App\Http\Middleware\EnsureAccountIsActive;
+use App\Support\Auth\SsoAccounts;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\RateLimiter;
@@ -40,6 +41,15 @@ class LoginForm extends Form
         }
 
         RateLimiter::clear($this->throttleKey());
+
+        // SSO diwajibkan: password lokal tidak lagi dipakai (kecuali super admin).
+        if (! SsoAccounts::passwordLoginAllowed(Auth::user())) {
+            Auth::guard('web')->logout();
+
+            throw ValidationException::withMessages([
+                'form.email' => SsoAccounts::PASSWORD_LOGIN_MESSAGE,
+            ]);
+        }
 
         if (Auth::user()->isDeactivated()) {
             Auth::guard('web')->logout();
