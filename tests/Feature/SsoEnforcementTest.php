@@ -111,7 +111,8 @@ class SsoEnforcementTest extends TestCase
         $this->get(route('login'))
             ->assertOk()
             ->assertSee('Owner &amp; karyawan masuk dengan Akun Pabalu', false)
-            ->assertSee('Masuk dengan password (khusus admin aplikasi)');
+            ->assertSee('Masuk dengan password (khusus admin aplikasi)')
+            ->assertSee('https://pabalu.test/lupa-kata-sandi');
     }
 
     public function test_owner_invites_staff_without_password_and_staff_signs_in_with_pabalu(): void

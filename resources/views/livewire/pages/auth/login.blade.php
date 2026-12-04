@@ -50,6 +50,9 @@ new #[Layout('layouts.guest')] #[Title('Masuk')] class extends Component
         <p class="text-center text-[13px] text-pb-muted mt-4">
             Belum punya Akun Pabalu? <a href="{{ \App\Support\Auth\SsoAccounts::registerUrl() }}" class="link">Daftar di pabalu.id</a>
         </p>
+        <p class="text-center text-[13px] text-pb-muted mt-1.5">
+            <a href="{{ \App\Support\Auth\SsoAccounts::passwordResetUrl() }}" class="link">Lupa kata sandi Akun Pabalu?</a>
+        </p>
 
         <details class="mt-6 border-t border-pb-border pt-4" @if ($errors->has('form.email') || $errors->has('form.password')) open @endif>
             <summary class="cursor-pointer text-[12px] text-pb-muted select-none">Masuk dengan password (khusus admin aplikasi)</summary>

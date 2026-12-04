@@ -135,6 +135,12 @@ class SsoAccounts
         return rtrim((string) config('services.pabalu_sso.url'), '/').'/register';
     }
 
+    /** Lupa kata sandi Akun Pabalu: diatur ulang di pabalu.id, berlaku untuk semua aplikasi Pabalu. */
+    public static function passwordResetUrl(): string
+    {
+        return rtrim((string) config('services.pabalu_sso.url'), '/').'/lupa-kata-sandi';
+    }
+
     /** Halaman tambah outlet di pabalu.id: outlet F&B dibuat di sana lalu disinkronkan saat masuk. */
     public static function outletSetupUrl(): string
     {
