@@ -59,6 +59,11 @@ new #[Layout('layouts.guest')] #[Title('Mulai')] class extends Component
 
         // Staf yang dinonaktifkan tidak boleh membuat bisnis baru dari akun yang sama.
         abort_if($user->memberships()->exists(), 403, \App\Http\Middleware\EnsureBusinessContext::DEACTIVATED_MESSAGE);
+
+        // Akun Pabalu (SSO): outlet F&B dibuat di pabalu.id, lalu otomatis disiapkan di sini saat dibuka.
+        if ($user->sso_id !== null && \App\Support\Auth\SsoAccounts::enabled()) {
+            $this->redirect(\App\Support\Auth\SsoAccounts::outletSetupUrl());
+        }
     }
 
     public function save(): void

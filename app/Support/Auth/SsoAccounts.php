@@ -95,6 +95,18 @@ class SsoAccounts
         return (array) $response->json();
     }
 
+    /** Halaman pendaftaran akun di pabalu.id: semua akun baru dibuat di sana saat SSO aktif. */
+    public static function registerUrl(): string
+    {
+        return rtrim((string) config('services.pabalu_sso.url'), '/').'/register';
+    }
+
+    /** Halaman tambah outlet di pabalu.id: outlet F&B dibuat di sana lalu disinkronkan saat masuk. */
+    public static function outletSetupUrl(): string
+    {
+        return rtrim((string) config('services.pabalu_sso.url'), '/').'/dashboard/outlet/tambah';
+    }
+
     /** URL logout SSO (opsional) agar sesi di semua aplikasi Pabalu ikut berakhir. */
     public static function logoutUrl(): ?string
     {

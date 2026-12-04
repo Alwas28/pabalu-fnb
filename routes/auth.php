@@ -3,24 +3,28 @@
 use App\Http\Controllers\Auth\GoogleAuthController;
 use App\Http\Controllers\Auth\SsoAuthController;
 use App\Http\Controllers\Auth\VerifyEmailController;
+use App\Http\Middleware\RedirectRegistrationToPabalu;
 use Illuminate\Support\Facades\Route;
 use Livewire\Volt\Volt;
 
+// Masuk dengan Akun Pabalu (SSO pabalu.id). Tanpa middleware guest: pabalu.id juga memakainya
+// untuk membuka outlet tertentu (?outlet=) walau pengguna sudah masuk di aplikasi ini.
+Route::get('auth/sso/redirect', [SsoAuthController::class, 'redirect'])
+    ->middleware('throttle:20,1')
+    ->name('auth.sso.redirect');
+
+Route::get('auth/sso/callback', [SsoAuthController::class, 'callback'])
+    ->middleware('throttle:20,1')
+    ->name('auth.sso.callback');
+
 Route::middleware('guest')->group(function () {
+    // Saat SSO aktif, pendaftaran hanya di pabalu.id (RedirectRegistrationToPabalu).
     Volt::route('register', 'pages.auth.register')
+        ->middleware(RedirectRegistrationToPabalu::class)
         ->name('register');
 
     Volt::route('login', 'pages.auth.login')
         ->name('login');
-
-    // Masuk / daftar dengan Akun Pabalu (SSO pabalu.id).
-    Route::get('auth/sso/redirect', [SsoAuthController::class, 'redirect'])
-        ->middleware('throttle:20,1')
-        ->name('auth.sso.redirect');
-
-    Route::get('auth/sso/callback', [SsoAuthController::class, 'callback'])
-        ->middleware('throttle:20,1')
-        ->name('auth.sso.callback');
 
     // Daftar & masuk dengan akun Google.
     Route::get('auth/google/redirect', [GoogleAuthController::class, 'redirect'])
@@ -32,10 +36,12 @@ Route::middleware('guest')->group(function () {
         ->name('auth.google.callback');
 
     Volt::route('register/google', 'pages.auth.google-register')
+        ->middleware(RedirectRegistrationToPabalu::class)
         ->name('register.google');
 
     // Daftar dengan email: akun dibuat setelah PIN dari email benar.
     Volt::route('register/verify', 'pages.auth.register-verify')
+        ->middleware(RedirectRegistrationToPabalu::class)
         ->name('register.verify');
 
     Volt::route('forgot-password', 'pages.auth.forgot-password')

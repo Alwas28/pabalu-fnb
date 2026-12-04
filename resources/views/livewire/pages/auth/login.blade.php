@@ -39,8 +39,14 @@ new #[Layout('layouts.guest')] #[Title('Masuk')] class extends Component
     <x-input-error :messages="$errors->get('google')" class="mb-4" />
     <x-input-error :messages="$errors->get('sso')" class="mb-4" />
 
-    @if (filled(config('services.google.client_id')) || \App\Support\Auth\SsoAccounts::enabled())
-        <x-sso-button label="Masuk dengan Akun Pabalu" class="mb-2.5" />
+    @if (\App\Support\Auth\SsoAccounts::enabled())
+        {{-- Akun dikelola di pabalu.id (termasuk login Google). Form password tetap untuk karyawan yang ditambahkan owner. --}}
+        <x-sso-button label="Masuk dengan Akun Pabalu" />
+
+        <div class="flex items-center gap-3 my-5 text-[12px] text-pb-muted">
+            <span class="h-px flex-1 bg-pb-border"></span>atau masuk karyawan dengan password<span class="h-px flex-1 bg-pb-border"></span>
+        </div>
+    @elseif (filled(config('services.google.client_id')))
         <x-google-button label="Masuk dengan Google" />
 
         <div class="flex items-center gap-3 my-5 text-[12px] text-pb-muted">
@@ -90,7 +96,11 @@ new #[Layout('layouts.guest')] #[Title('Masuk')] class extends Component
             Masuk
         </x-primary-button>
 
-        @if (Route::has('register'))
+        @if (\App\Support\Auth\SsoAccounts::enabled())
+            <p class="text-center text-[13px] text-pb-muted">
+                Belum punya akun? <a href="{{ \App\Support\Auth\SsoAccounts::registerUrl() }}" class="link">Daftar di pabalu.id</a>
+            </p>
+        @elseif (Route::has('register'))
             <p class="text-center text-[13px] text-pb-muted">
                 Belum punya akun? <a href="{{ route('register') }}" wire:navigate class="link">Daftar sebagai pemilik</a>
             </p>
