@@ -13,7 +13,8 @@ use Illuminate\Support\Str;
 
 /**
  * GET /api/pabalu/outlet-quota — dipanggil server pabalu.id (bukan browser) sebelum owner menambah
- * outlet F&B, agar batas paket diketahui sejak di pabalu.id. Dilindungi kunci bersama PABALU_SSO_SYNC_SECRET.
+ * outlet F&B, agar batas paket diketahui sejak di pabalu.id. Dilindungi kunci bersama PABALU_SSO_SYNC_SECRET
+ * (middleware VerifyPabaluSyncSecret).
  *
  * pabalu.id menghitung: active_outlets + outlet F&B miliknya yang belum ada di linked_outlet_ids.
  */
@@ -21,11 +22,6 @@ class OutletQuotaController extends Controller
 {
     public function __invoke(Request $request, PabaluOutletSync $sync): JsonResponse
     {
-        $secret = (string) config('services.pabalu_sso.sync_secret');
-
-        abort_if($secret === '', 404);
-        abort_unless(hash_equals($secret, (string) $request->bearerToken()), 401);
-
         $data = $request->validate([
             'sso_id' => ['required', 'string', 'max:64'],
             'email' => ['nullable', 'email', 'max:255'],

@@ -2,6 +2,7 @@
 
 namespace App\Support\Auth;
 
+use App\Enums\ServiceType;
 use App\Enums\UserRole;
 use App\Models\Business;
 use App\Models\BusinessUser;
@@ -17,7 +18,8 @@ use Illuminate\Support\Str;
  * - Pemilik tanpa bisnis → bisnis + outlet dibuat otomatis (onboarding tidak perlu diisi ulang).
  * - Outlet yang sudah tertaut (pabalu_outlet_id) → nama, telepon & alamat diperbarui.
  * - Outlet lama dengan nama sama yang belum tertaut → ditautkan, bukan dibuat ganda.
- * - Outlet baru → dibuat bila kuota paket masih cukup; bila tidak, dilewati & dilaporkan.
+ * - Outlet baru → dibuat bila kuota paket masih cukup (dengan jam buka, layanan & meja dari form
+ *   pabalu.id); bila kuota tidak cukup, dilewati & dilaporkan.
  * - Staf (bukan owner) & super admin tidak pernah membuat bisnis/outlet lewat sinkronisasi.
  */
 class PabaluOutletSync
@@ -76,7 +78,7 @@ class PabaluOutletSync
                     continue;
                 }
 
-                $outlet = $business->outlets()->make($attributes + ['code' => $this->nextCode($business)]);
+                $outlet = $business->outlets()->make($attributes + $this->settings($data) + ['code' => $this->nextCode($business)]);
                 $outlet->forceFill(['pabalu_outlet_id' => $data['id']])->save();
                 $result['created'][] = $outlet->name;
 
@@ -143,6 +145,38 @@ class PabaluOutletSync
             'phone' => filled($data['phone'] ?? null) ? Str::limit((string) $data['phone'], 32, '') : null,
             'address' => $address !== '' ? Str::limit($address, 500, '') : null,
         ];
+    }
+
+    /**
+     * Pengaturan awal dari form pabalu.id (jam buka, jenis layanan, pemakaian meja). Hanya dipakai saat
+     * outlet dibuat; setelah itu diatur di aplikasi ini dan tidak ditimpa sinkronisasi berikutnya.
+     *
+     * @return array<string, mixed>
+     */
+    private function settings(array $data): array
+    {
+        $settings = [];
+
+        foreach (['opens_at', 'closes_at'] as $key) {
+            if (is_string($data[$key] ?? null) && preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $data[$key])) {
+                $settings[$key] = $data[$key];
+            }
+        }
+
+        $types = collect($data['service_types'] ?? [])
+            ->map(fn ($type) => is_string($type) ? ServiceType::tryFrom($type) : null)
+            ->filter()->unique()->values();
+
+        if ($types->isNotEmpty()) {
+            $settings['service_types'] = $types->all();
+        }
+
+        if (array_key_exists('tables_enabled', $data)) {
+            $settings['tables_enabled'] = (bool) $data['tables_enabled']
+                && ($types->isEmpty() || $types->contains(ServiceType::DineIn));
+        }
+
+        return $settings;
     }
 
     /** Bisnis aktif yang dimiliki pengguna (bisnis yang sedang dipilih didahulukan). */
