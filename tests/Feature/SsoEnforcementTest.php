@@ -33,10 +33,35 @@ class SsoEnforcementTest extends TestCase
         ]);
     }
 
-    private function fakeSso(string $id, string $email, string $name): void
+    private function fakeSso(string $id, string $email, string $name, array $extra = []): void
     {
         Socialite::fake('pabalu', SocialiteUser::fake(['id' => $id, 'name' => $name, 'email' => $email])
-            ->setRaw(['id' => $id, 'name' => $name, 'email' => $email, 'email_verified_at' => '2026-12-01T00:00:00Z']));
+            ->setRaw(['id' => $id, 'name' => $name, 'email' => $email, 'email_verified_at' => '2026-12-01T00:00:00Z'] + $extra));
+    }
+
+    public function test_super_admin_status_follows_pabalu_admin_panel(): void
+    {
+        $this->fakeSso('sso-admin', 'admin@pabalu.id', 'Admin Pabalu', ['is_super_admin' => true]);
+        $this->get(route('auth.sso.callback'))->assertRedirect(route('admin.dashboard', absolute: false));
+
+        $admin = User::where('email', 'admin@pabalu.id')->sole();
+        $this->assertTrue($admin->isSuperAdmin());
+
+        // Dicabut di pabalu.id → ikut dicabut saat masuk berikutnya.
+        auth()->logout();
+        $this->fakeSso('sso-admin', 'admin@pabalu.id', 'Admin Pabalu', ['is_super_admin' => false]);
+        $this->get(route('auth.sso.callback'));
+        $this->assertFalse($admin->fresh()->isSuperAdmin());
+    }
+
+    public function test_business_member_is_never_promoted_to_super_admin(): void
+    {
+        $owner = User::factory()->role(UserRole::Owner)->create(['sso_id' => 'sso-7']);
+
+        $this->fakeSso('sso-7', $owner->email, $owner->name, ['is_super_admin' => true]);
+        $this->get(route('auth.sso.callback'))->assertRedirect();
+
+        $this->assertFalse($owner->fresh()->isSuperAdmin());
     }
 
     public function test_name_and_email_follow_pabalu_account(): void

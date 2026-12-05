@@ -57,6 +57,7 @@ class SsoAccounts
                 'password' => Hash::make(Str::random(48)),
                 'email_verified_at' => now(),
                 'sso_id' => $ssoId,
+                'is_super_admin' => ($profile['is_super_admin'] ?? false) === true,
             ]);
         }
 
@@ -69,6 +70,7 @@ class SsoAccounts
 
         $user->forceFill(['sso_id' => $ssoId, 'email_verified_at' => $user->email_verified_at ?? now()]);
         $this->syncProfile($user, $profile, $email);
+        $this->syncSuperAdmin($user, $profile);
         $user->save();
 
         return $user;
@@ -90,6 +92,21 @@ class SsoAccounts
         if ($user->email !== $email && ! User::where('email', $email)->whereKeyNot($user->getKey())->exists()) {
             $user->email = $email;
         }
+    }
+
+    /**
+     * Status super admin diatur di panel admin pabalu.id. Hanya untuk akun yang bukan anggota bisnis
+     * (aturan aplikasi ini); profil SSO lama tanpa kunci is_super_admin tidak mengubah apa pun.
+     *
+     * @param  array<string, mixed>  $profile
+     */
+    private function syncSuperAdmin(User $user, array $profile): void
+    {
+        if (! array_key_exists('is_super_admin', $profile) || $user->memberships()->exists()) {
+            return;
+        }
+
+        $user->is_super_admin = $profile['is_super_admin'] === true;
     }
 
     /** Wajib Akun Pabalu: karyawan pun masuk lewat SSO (PABALU_SSO_ENFORCE, bawaan aktif). */
