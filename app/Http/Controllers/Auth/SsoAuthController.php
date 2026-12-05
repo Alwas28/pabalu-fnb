@@ -30,6 +30,9 @@ class SsoAuthController extends Controller
     /** Outlet pabalu.id yang dipilih, dibawa melewati proses SSO. */
     public const OUTLET_SESSION = 'sso_outlet';
 
+    /** Halaman tujuan setelah masuk (?next=, hanya path di aplikasi ini), mis. /admin/roles dari panel admin pabalu.id. */
+    public const NEXT_SESSION = 'sso_next';
+
     public function redirect(Request $request): SymfonyRedirect|RedirectResponse
     {
         if (! SsoAccounts::enabled()) {
@@ -41,12 +44,18 @@ class SsoAuthController extends Controller
             ? $request->session()->put(self::OUTLET_SESSION, $outlet)
             : $request->session()->forget(self::OUTLET_SESSION);
 
+        $next = (string) $request->query('next', '');
+        preg_match('#^/(?!/)[A-Za-z0-9/_.-]{0,200}$#', $next)
+            ? $request->session()->put(self::NEXT_SESSION, $next)
+            : $request->session()->forget(self::NEXT_SESSION);
+
         return Socialite::driver('pabalu')->redirect();
     }
 
     public function callback(Request $request, SsoAccounts $accounts, PabaluOutletSync $outlets): RedirectResponse
     {
         $requestedOutlet = $request->session()->pull(self::OUTLET_SESSION);
+        $next = $request->session()->pull(self::NEXT_SESSION);
 
         try {
             $sso = Socialite::driver('pabalu')->user();
@@ -76,6 +85,14 @@ class SsoAuthController extends Controller
             $request->session()->flash('toast', 'Outlet '.implode(', ', $synced['skipped']).' belum ditambahkan. '.$synced['limit_message']);
         } elseif ($active !== null) {
             $request->session()->flash('toast', "Outlet aktif: {$active->name}.");
+        }
+
+        if ($next !== null) {
+            if (! str_starts_with($next, '/admin') || $user->isSuperAdmin()) {
+                return redirect($next);
+            }
+
+            $request->session()->flash('toast', 'Akun ini bukan super admin di aplikasi ini. Super admin tidak boleh menjadi owner/karyawan sebuah bisnis.');
         }
 
         if ($user->isSuperAdmin()) {

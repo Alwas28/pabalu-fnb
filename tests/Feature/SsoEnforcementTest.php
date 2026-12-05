@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\UserRole;
+use App\Http\Controllers\Auth\SsoAuthController;
 use App\Models\Outlet;
 use App\Models\User;
 use App\Notifications\StaffInvitation;
@@ -52,6 +53,30 @@ class SsoEnforcementTest extends TestCase
         $this->fakeSso('sso-admin', 'admin@pabalu.id', 'Admin Pabalu', ['is_super_admin' => false]);
         $this->get(route('auth.sso.callback'));
         $this->assertFalse($admin->fresh()->isSuperAdmin());
+    }
+
+    public function test_super_admin_from_pabalu_lands_on_requested_admin_page(): void
+    {
+        $this->get(route('auth.sso.redirect', ['next' => '/admin/roles']));
+        $this->fakeSso('sso-admin', 'admin@pabalu.id', 'Admin Pabalu', ['is_super_admin' => true]);
+
+        $this->get(route('auth.sso.callback'))->assertRedirect('/admin/roles');
+        $this->get('/admin/roles')->assertOk();
+    }
+
+    public function test_next_must_be_a_local_path_and_admin_pages_need_super_admin(): void
+    {
+        $this->get(route('auth.sso.redirect', ['next' => '//evil.test/x']));
+        $this->assertNull(session(SsoAuthController::NEXT_SESSION));
+        $this->get(route('auth.sso.redirect', ['next' => 'https://evil.test']));
+        $this->assertNull(session(SsoAuthController::NEXT_SESSION));
+
+        $owner = User::factory()->role(UserRole::Owner)->create(['sso_id' => 'sso-8']);
+        $this->get(route('auth.sso.redirect', ['next' => '/admin/roles']));
+        $this->fakeSso('sso-8', $owner->email, $owner->name, ['is_super_admin' => true]);
+
+        $this->get(route('auth.sso.callback'))->assertRedirect(route('dashboard'));
+        $this->assertFalse($owner->fresh()->isSuperAdmin());
     }
 
     public function test_business_member_is_never_promoted_to_super_admin(): void
