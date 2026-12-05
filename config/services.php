@@ -51,6 +51,9 @@ return [
         'enforce' => (bool) env('PABALU_SSO_ENFORCE', true),
         // Kunci bersama untuk panggilan server pabalu.id → aplikasi ini (cek kuota outlet). Sama dengan PABALU_FNB_SYNC_SECRET di pabalu.id.
         'sync_secret' => env('PABALU_SSO_SYNC_SECRET'),
+        // true: sesi di sini mengikuti akun yang masuk di pabalu.id (cookie pabalu_sso di domain bersama,
+        // PABALU_SSO_COOKIE_DOMAIN di pabalu.id). Hanya bisa bila aplikasi ini subdomain pabalu.id.
+        'session_check' => (bool) env('PABALU_SSO_SESSION_CHECK', false),
     ],
 
     /* Daftar & masuk dengan Google (Laravel Socialite). Kosongkan client_id untuk menyembunyikan tombol Google. */

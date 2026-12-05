@@ -4,6 +4,7 @@ use App\Http\Middleware\EnsureAccountIsActive;
 use App\Http\Middleware\EnsureBusinessContext;
 use App\Http\Middleware\EnsureFeature;
 use App\Http\Middleware\EnsureSuperAdmin;
+use App\Http\Middleware\FollowPabaluSession;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -29,7 +30,9 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
 
         // Akun yang dinonaktifkan super admin langsung keluar dari semua halaman web.
-        $middleware->web(append: [EnsureAccountIsActive::class]);
+        $middleware->web(append: [EnsureAccountIsActive::class, FollowPabaluSession::class]);
+        // Penanda sesi dari pabalu.id (domain bersama) tidak dienkripsi: isinya hanya id akun.
+        $middleware->encryptCookies(except: [FollowPabaluSession::COOKIE]);
 
         // Di balik Cloudflare / load balancer: percayai skema (https), port & IP asli pengunjung.
         // X-Forwarded-Host sengaja TIDAK dipercaya agar tautan reset password tidak bisa dibelokkan ke domain lain.
