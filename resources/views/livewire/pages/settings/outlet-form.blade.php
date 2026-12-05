@@ -5,6 +5,7 @@ use App\Enums\KitchenMode;
 use App\Enums\PaymentMethod;
 use App\Enums\ServiceType;
 use App\Models\Outlet;
+use App\Support\Auth\SsoAccounts;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
 use Livewire\Volt\Component;
@@ -87,6 +88,13 @@ new #[Layout('layouts.app')] class extends Component
             ]);
         } else {
             $this->authorize('create', Outlet::class);
+
+            // Akun Pabalu: outlet baru dibuat di pabalu.id agar tercatat di sana juga.
+            if (SsoAccounts::outletsManagedByPabalu(auth()->user())) {
+                $this->redirect(SsoAccounts::outletSetupUrl());
+
+                return;
+            }
 
             if (! $this->business()->entitlements()->canAddOutlet()) {
                 session()->flash('toast', $this->business()->entitlements()->outletLimitMessage());

@@ -29,6 +29,7 @@
         <env name="DB_URL" value=""/>
         <!-- SSO Akun Pabalu nonaktif secara bawaan di tes; tes SSO mengaktifkannya sendiri. -->
         <env name="PABALU_SSO_CLIENT_ID" value=""/>
+        <env name="PABALU_SSO_SYNC_SECRET" value=""/>
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>

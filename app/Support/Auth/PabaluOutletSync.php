@@ -146,7 +146,7 @@ class PabaluOutletSync
     }
 
     /** Bisnis aktif yang dimiliki pengguna (bisnis yang sedang dipilih didahulukan). */
-    private function ownedBusiness(User $user): ?Business
+    public function ownedBusiness(User $user): ?Business
     {
         $memberships = $user->memberships()
             ->where('role', UserRole::Owner)

@@ -181,6 +181,6 @@ class PabaluOutletSyncTest extends TestCase
         $this->signInFromPabalu();
 
         $this->get(route('dashboard'))->assertRedirect(route('onboarding'));
-        Volt::test('pages.onboarding')->assertRedirect('https://pabalu.test/dashboard/outlet/tambah');
+        Volt::test('pages.onboarding')->assertRedirect('https://pabalu.test/dashboard/outlet/tambah?app=fnb');
     }
 }

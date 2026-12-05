@@ -75,7 +75,12 @@ new #[Layout('layouts.app')] #[Title('Bisnis & Outlet')] class extends Component
 
 <x-slot name="actions">
     @can('create', App\Models\Outlet::class)
-        @if (auth()->user()->activeBusiness()->entitlements()->canAddOutlet())
+        @if (\App\Support\Auth\SsoAccounts::outletsManagedByPabalu(auth()->user()))
+            {{-- Outlet dibuat di pabalu.id (kuota paket dicek di sana), lalu kembali ke sini dalam keadaan aktif. --}}
+            <a href="{{ \App\Support\Auth\SsoAccounts::outletSetupUrl() }}" class="btn btn-primary !px-3 sm:!px-[18px]">
+            <i class="fa-solid fa-plus"></i><span class="hidden sm:inline">Tambah Outlet</span>
+        </a>
+        @elseif (auth()->user()->activeBusiness()->entitlements()->canAddOutlet())
             <a href="{{ route('settings.outlets.create') }}" wire:navigate class="btn btn-primary !px-3 sm:!px-[18px]">
             <i class="fa-solid fa-plus"></i><span class="hidden sm:inline">Tambah Outlet</span>
         </a>

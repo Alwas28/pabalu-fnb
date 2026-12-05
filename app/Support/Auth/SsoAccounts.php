@@ -158,10 +158,19 @@ class SsoAccounts
         return rtrim((string) config('services.pabalu_sso.url'), '/').'/lupa-kata-sandi';
     }
 
-    /** Halaman tambah outlet di pabalu.id: outlet F&B dibuat di sana lalu disinkronkan saat masuk. */
+    /**
+     * Halaman tambah outlet di pabalu.id (hanya jenis F&B). Setelah disimpan, pabalu.id membuka outlet itu
+     * di aplikasi ini lewat SSO sehingga langsung tersinkron & aktif.
+     */
     public static function outletSetupUrl(): string
     {
-        return rtrim((string) config('services.pabalu_sso.url'), '/').'/dashboard/outlet/tambah';
+        return rtrim((string) config('services.pabalu_sso.url'), '/').'/dashboard/outlet/tambah?app=fnb';
+    }
+
+    /** Outlet akun ini dikelola di pabalu.id: akun tertaut Akun Pabalu → tambah outlet lewat pabalu.id. */
+    public static function outletsManagedByPabalu(User $user): bool
+    {
+        return self::enabled() && $user->sso_id !== null;
     }
 
     /** URL logout SSO (opsional) agar sesi di semua aplikasi Pabalu ikut berakhir. */

@@ -49,6 +49,8 @@ return [
         'logout_url' => env('PABALU_SSO_LOGOUT_URL'),
         // true: semua akun (termasuk karyawan) wajib masuk lewat Akun Pabalu; login password hanya untuk super admin.
         'enforce' => (bool) env('PABALU_SSO_ENFORCE', true),
+        // Kunci bersama untuk panggilan server pabalu.id → aplikasi ini (cek kuota outlet). Sama dengan PABALU_FNB_SYNC_SECRET di pabalu.id.
+        'sync_secret' => env('PABALU_SSO_SYNC_SECRET'),
     ],
 
     /* Daftar & masuk dengan Google (Laravel Socialite). Kosongkan client_id untuk menyembunyikan tombol Google. */

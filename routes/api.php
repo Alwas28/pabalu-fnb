@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\Pabalu\OutletQuotaController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\CustomerController;
 use App\Http\Controllers\Api\V1\MenuController;
@@ -19,6 +20,11 @@ use Illuminate\Support\Facades\Route;
 | Semua endpoint dibatasi pada bisnis aktif & outlet yang ditugaskan.
 | Nominal uang dalam rupiah (integer). Transaksi membutuhkan shift kasir yang sedang berjalan.
 */
+
+// Panggilan server-ke-server dari pabalu.id (bukan untuk aplikasi kasir).
+Route::get('pabalu/outlet-quota', OutletQuotaController::class)
+    ->middleware('throttle:120,1')
+    ->name('api.pabalu.outlet-quota');
 
 Route::prefix('v1')->name('api.v1.')->group(function () {
     Route::post('auth/login', [AuthController::class, 'login'])
