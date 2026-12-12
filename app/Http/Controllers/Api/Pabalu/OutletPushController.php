@@ -34,6 +34,7 @@ class OutletPushController extends Controller
             'outlet.service_types' => ['nullable', 'array'],
             'outlet.service_types.*' => [Rule::enum(ServiceType::class)],
             'outlet.tables_enabled' => ['nullable', 'boolean'],
+            'outlet.is_active' => ['nullable', 'boolean'],
         ]);
 
         $profile = $request->input('user');

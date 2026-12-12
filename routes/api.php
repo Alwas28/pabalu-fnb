@@ -2,7 +2,7 @@
 
 use App\Http\Controllers\Api\Pabalu\OutletPushController;
 use App\Http\Controllers\Api\Pabalu\OutletQuotaController;
-use App\Http\Middleware\VerifyPabaluSyncSecret;
+use App\Http\Controllers\Api\Pabalu\OutletStatusController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\CustomerController;
 use App\Http\Controllers\Api\V1\MenuController;
@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\V1\OutletController;
 use App\Http\Controllers\Api\V1\ShiftController;
 use App\Http\Controllers\Api\V1\SummaryController;
 use App\Http\Controllers\Api\V1\TableController;
+use App\Http\Middleware\VerifyPabaluSyncSecret;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -27,6 +28,8 @@ use Illuminate\Support\Facades\Route;
 Route::prefix('pabalu')->name('api.pabalu.')->middleware([VerifyPabaluSyncSecret::class, 'throttle:120,1'])->group(function () {
     Route::get('outlet-quota', OutletQuotaController::class)->name('outlet-quota');
     Route::post('outlets', OutletPushController::class)->name('outlets.store');
+    Route::patch('outlets/{pabaluOutletId}/status', OutletStatusController::class)
+        ->where('pabaluOutletId', '[A-Za-z0-9-]{1,64}')->name('outlets.status');
 });
 
 Route::prefix('v1')->name('api.v1.')->group(function () {

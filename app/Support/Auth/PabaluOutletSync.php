@@ -148,7 +148,7 @@ class PabaluOutletSync
     }
 
     /**
-     * Pengaturan awal dari form pabalu.id (jam buka, jenis layanan, pemakaian meja). Hanya dipakai saat
+     * Pengaturan awal dari form pabalu.id (jam buka, jenis layanan, pemakaian meja, status aktif). Hanya dipakai saat
      * outlet dibuat; setelah itu diatur di aplikasi ini dan tidak ditimpa sinkronisasi berikutnya.
      *
      * @return array<string, mixed>
@@ -169,6 +169,10 @@ class PabaluOutletSync
 
         if ($types->isNotEmpty()) {
             $settings['service_types'] = $types->all();
+        }
+
+        if (array_key_exists('is_active', $data)) {
+            $settings['is_active'] = (bool) $data['is_active'];
         }
 
         if (array_key_exists('tables_enabled', $data)) {
