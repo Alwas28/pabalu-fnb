@@ -4,6 +4,7 @@ use App\Http\Controllers\Auth\GoogleAuthController;
 use App\Http\Controllers\Auth\SsoAuthController;
 use App\Http\Controllers\Auth\VerifyEmailController;
 use App\Http\Middleware\RedirectRegistrationToPabalu;
+use App\Livewire\Actions\Logout;
 use Illuminate\Support\Facades\Route;
 use Livewire\Volt\Volt;
 
@@ -61,4 +62,7 @@ Route::middleware('auth')->group(function () {
 
     Volt::route('confirm-password', 'pages.auth.confirm-password')
         ->name('password.confirm');
+
+    // Keluar lewat form biasa (mis. dari halaman error); sesi SSO ikut keluar dari pabalu.id.
+    Route::post('logout', fn (Logout $logout) => redirect($logout()))->name('logout');
 });
