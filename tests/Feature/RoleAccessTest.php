@@ -95,7 +95,7 @@ class RoleAccessTest extends TestCase
     {
         $menu = Navigation::for($this->userWithRole(UserRole::KitchenStaff));
 
-        $this->assertSame(['Utama', 'Penjualan', 'Pengaturan'], array_keys($menu));
+        $this->assertSame(['Utama', 'Penjualan', 'Pengaturan', 'Bantuan'], array_keys($menu));
     }
 
     /**

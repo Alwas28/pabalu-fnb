@@ -38,6 +38,9 @@ Route::middleware('auth')->group(function () {
     Route::middleware(['verified', 'business'])->group(function () {
         Route::view('dashboard', 'dashboard')->name('dashboard');
 
+        // Panduan penggunaan & asisten bantuan
+        Volt::route('panduan/{topic?}', 'pages.help.index')->name('help');
+
         // Kasir (POS) & pesanan
         Volt::route('pos', 'pages.pos.index')->middleware('can:pos.use')->name('pos');
         Route::middleware('can:orders.view')->group(function () {

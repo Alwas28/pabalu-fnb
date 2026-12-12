@@ -371,3 +371,20 @@ select.f-input option { background: var(--surface2); color: var(--text); }
 ::-webkit-scrollbar { width: 6px; height: 6px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: var(--scrollbar); border-radius: 99px; }
+
+/* ── Panduan & asisten bantuan ───────────────────────────── */
+.help-content { font-size: 13.5px; line-height: 1.7; color: var(--sub); }
+.help-content h3 { font-family: 'Outfit', sans-serif; font-size: 15px; font-weight: 700; color: var(--text); margin: 20px 0 6px; }
+.help-content p { margin: 6px 0; }
+.help-content ol, .help-content ul { margin: 6px 0; padding-left: 22px; }
+.help-content ol { list-style: decimal; }
+.help-content ul { list-style: disc; }
+.help-content li { margin: 3px 0; }
+.help-content b, .help-content strong { color: var(--text); font-weight: 600; }
+.help-content a { color: var(--ac); font-weight: 600; text-decoration: none; }
+.help-content a:hover { text-decoration: underline; }
+.help-content code { font-size: 12px; background: var(--surface2); border: 1px solid var(--border); border-radius: 6px; padding: 1px 5px; }
+.help-tip { margin-top: 16px; padding: 12px 14px; border-radius: 12px; background: rgba(var(--ac-rgb), .08); border: 1px solid rgba(var(--ac-rgb), .25); }
+.help-content > :first-child { margin-top: 0; }
+.help-chat-msg.help-content { font-size: 13px; line-height: 1.6; }
+.help-chat-msg.help-content h3 { font-size: 13.5px; margin: 10px 0 4px; }

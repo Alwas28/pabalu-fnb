@@ -56,6 +56,30 @@ return [
         'session_check' => (bool) env('PABALU_SSO_SESSION_CHECK', false),
     ],
 
+    /*
+     * Asisten bantuan (chatbot panduan) untuk owner.
+     * provider: 'claude' (Anthropic API langsung), 'openrouter', atau 'auto' (claude bila ANTHROPIC_API_KEY
+     * terisi, lalu openrouter bila OPENROUTER_API_KEY terisi). Tanpa kunci, asisten menjawab dari pencarian panduan.
+     */
+    'help_assistant' => [
+        'provider' => env('HELP_ASSISTANT_PROVIDER', 'auto'),
+        'daily_limit' => (int) env('HELP_ASSISTANT_DAILY_LIMIT', 30),
+    ],
+
+    'anthropic' => [
+        'api_key' => env('ANTHROPIC_API_KEY'),
+        'model' => env('ANTHROPIC_MODEL', 'claude-opus-5-5'),
+        'url' => env('ANTHROPIC_BASE_URL', 'https://api.anthropic.com'),
+        'effort' => env('ANTHROPIC_EFFORT', 'low'),
+    ],
+
+    'openrouter' => [
+        'api_key' => env('OPENROUTER_API_KEY'),
+        // Slug model OpenRouter, mis. anthropic/claude-opus-5.5 (lihat openrouter.ai/models).
+        'model' => env('OPENROUTER_MODEL', 'anthropic/claude-opus-5.5'),
+        'url' => env('OPENROUTER_BASE_URL', 'https://openrouter.ai/api/v1'),
+    ],
+
     /* Daftar & masuk dengan Google (Laravel Socialite). Kosongkan client_id untuk menyembunyikan tombol Google. */
     'google' => [
         'client_id' => env('GOOGLE_CLIENT_ID'),

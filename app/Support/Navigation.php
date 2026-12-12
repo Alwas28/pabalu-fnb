@@ -63,6 +63,9 @@ class Navigation
                 ['label' => 'Langganan', 'icon' => 'fa-crown', 'route' => 'subscription', 'permission' => Permission::ManageSubscription],
                 ['label' => 'Akun', 'icon' => 'fa-user-gear', 'route' => 'profile', 'permission' => null],
             ],
+            'Bantuan' => [
+                ['label' => 'Panduan', 'icon' => 'fa-circle-question', 'route' => 'help', 'permission' => null],
+            ],
         ];
     }
 

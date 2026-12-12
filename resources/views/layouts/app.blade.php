@@ -39,6 +39,14 @@
 
                     {{ $actions ?? '' }}
 
+                    @if (auth()->user()->hasBusiness())
+                        @php($helpTopic = \App\Support\Help\HelpCenter::topicForRoute(auth()->user(), request()->route()?->getName()))
+                        <a href="{{ route('help', $helpTopic) }}" wire:navigate class="icon-btn"
+                           aria-label="Panduan halaman ini" title="Panduan{{ $helpTopic ? ' halaman ini' : '' }}">
+                            <i class="fa-solid fa-circle-question"></i>
+                        </a>
+                    @endif
+
                     <button type="button" class="icon-btn" aria-label="Notifikasi"
                             x-data @click="Pabalu.toast('info', 'Belum ada notifikasi baru')">
                         <i class="fa-solid fa-bell"></i>
@@ -53,6 +61,11 @@
                 @include('layouts.partials.subscription-banner')
                 {{ $slot }}
             </main>
+
+            {{-- Asisten bantuan owner; disembunyikan di layar kasir & dapur agar tidak menutupi tombol. --}}
+            @if (\App\Support\Help\HelpAssistant::availableFor(auth()->user()) && ! request()->routeIs('pos', 'kitchen.index'))
+                <livewire:help.assistant />
+            @endif
 
             @if (session('toast'))
                 <div x-data x-init="Pabalu.toast('success', @js(session('toast')))"></div>
