@@ -309,7 +309,7 @@ new #[Layout('layouts.app')] class extends Component
                     <div class="grid grid-cols-2 gap-3">
                         <div>
                             <x-input-label for="refundAmount" value="Nominal (Rp)" />
-                            <x-text-input wire:model="refundAmount" id="refundAmount" type="number" min="1" required />
+                            <x-money-input wire:model="refundAmount" id="refundAmount" required />
                             <x-input-error :messages="$errors->get('amount')" class="mt-1.5" />
                         </div>
                         <div>

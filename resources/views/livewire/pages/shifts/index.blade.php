@@ -173,7 +173,7 @@ new #[Layout('layouts.app')] #[Title('Shift Kasir')] class extends Component
                     </div>
                     <div>
                         <x-input-label for="movementAmount" value="Nominal (Rp)" />
-                        <x-text-input wire:model="movementAmount" id="movementAmount" type="number" min="1" required />
+                        <x-money-input wire:model="movementAmount" id="movementAmount" required />
                         <x-input-error :messages="$errors->get('amount')" class="mt-1.5" />
                     </div>
                     <div>
@@ -201,7 +201,7 @@ new #[Layout('layouts.app')] #[Title('Shift Kasir')] class extends Component
                     </div>
                     <div>
                         <x-input-label for="actualCash" value="Kas aktual di laci (Rp)" />
-                        <x-text-input wire:model.live.debounce.300ms="actualCash" id="actualCash" type="number" min="0" required />
+                        <x-money-input wire:model.live.debounce.300ms="actualCash" id="actualCash" required />
                         <x-input-error :messages="$errors->get('actual_cash')" class="mt-1.5" />
                         @if ($difference !== null)
                             <p @class(['f-hint font-semibold', 'trend-up' => $difference > 0, 'trend-down' => $difference < 0])>
@@ -235,7 +235,7 @@ new #[Layout('layouts.app')] #[Title('Shift Kasir')] class extends Component
             <div class="card-body flex flex-col gap-4">
                 <div>
                     <x-input-label for="openingCash" value="Modal awal kas (Rp)" />
-                    <x-text-input wire:model="openingCash" id="openingCash" type="number" min="0" placeholder="mis. 200000" required />
+                    <x-money-input wire:model="openingCash" id="openingCash" placeholder="mis. 200.000" required />
                     <x-input-error :messages="$errors->get('opening_cash')" class="mt-1.5" />
                     <x-input-error :messages="$errors->get('shift')" class="mt-1.5" />
                 </div>

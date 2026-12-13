@@ -223,7 +223,7 @@ new #[Layout('layouts.app')] #[Title('Belanja Cepat')] class extends Component
                                 <x-input-error :messages="$errors->get('items.'.$i.'.unit')" class="mt-1" />
                             </div>
                             <div>
-                                <input type="number" min="0" wire:model.live.debounce.400ms="items.{{ $i }}.total_price" class="f-input" placeholder="Harga total (Rp)" aria-label="Harga total">
+                                <x-money-input wire:model.live.debounce.400ms="items.{{ $i }}.total_price" placeholder="Harga total (Rp)" aria-label="Harga total" />
                                 <x-input-error :messages="$errors->get('items.'.$i.'.total_price')" class="mt-1" />
                             </div>
                             <button type="button" wire:click="removeItem({{ $i }})" class="icon-btn !w-10 !h-10" aria-label="Hapus"><i class="fa-solid fa-xmark"></i></button>

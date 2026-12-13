@@ -177,7 +177,7 @@ new #[Layout('layouts.app')] class extends Component
                         <option value="base">{{ $ingredient?->base_unit->value ?? 'satuan dasar' }}</option>
                     </select>
                     <div>
-                        <input type="number" min="0" wire:model.live.debounce.400ms="items.{{ $i }}.unit_price" class="f-input" placeholder="Harga / satuan" aria-label="Harga per satuan">
+                        <x-money-input wire:model.live.debounce.400ms="items.{{ $i }}.unit_price" placeholder="Harga / satuan" aria-label="Harga per satuan" />
                         <x-input-error :messages="$errors->get('items.'.$i.'.unit_price')" class="mt-1" />
                     </div>
                     <div class="f-input !bg-transparent !border-transparent text-right font-semibold">{{ Money::format($lineTotal) }}</div>

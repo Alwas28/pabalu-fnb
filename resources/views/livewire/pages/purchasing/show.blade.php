@@ -283,7 +283,7 @@ new #[Layout('layouts.app')] class extends Component
             <div class="px-6 py-5 grid grid-cols-2 gap-4">
                 <div>
                     <x-input-label for="payAmount" value="Nominal (Rp)" />
-                    <x-text-input wire:model="payAmount" id="payAmount" type="number" min="1" required />
+                    <x-money-input wire:model="payAmount" id="payAmount" required />
                     <x-input-error :messages="$errors->get('amount')" class="mt-1.5" />
                 </div>
                 <div>

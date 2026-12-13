@@ -338,7 +338,7 @@ new #[Layout('layouts.app')] #[Title('Pengeluaran')] class extends Component
                 @endif
                 <div>
                     <x-input-label for="amount" value="Nominal (Rp)" />
-                    <x-text-input wire:model="amount" id="amount" type="number" min="1" required />
+                    <x-money-input wire:model="amount" id="amount" required />
                     <x-input-error :messages="$errors->get('amount')" class="mt-1.5" />
                 </div>
                 <div>

@@ -297,6 +297,59 @@ document.addEventListener('alpine:init', () => {
         },
     }));
 
+    /**
+     * Input nominal rupiah (<x-money-input>). Layar menampilkan "25.000", properti Livewire `name`
+     * menerima angka polos "25000" ("" bila kosong). Kursor dijaga tetap di posisi angka yang diketik.
+     */
+    Alpine.data('moneyInput', (name, { live = false, debounce = 150, negative = false } = {}) => {
+        const raw = (value) => {
+            const text = String(value ?? '').split(',')[0];
+            const digits = text.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+            const minus = negative && text.trim().startsWith('-') ? '-' : '';
+
+            return digits === '' ? minus : minus + digits;
+        };
+        const format = (value) => {
+            const plain = raw(value);
+            const minus = plain.startsWith('-') ? '-' : '';
+            const digits = plain.replace('-', '');
+
+            return minus + digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+        };
+        let timer = null;
+
+        return {
+            sync() {
+                const value = this.$wire.$get(name);
+                const input = this.$refs.input;
+                if (raw(input.value) !== raw(value)) {
+                    input.value = format(value);
+                }
+            },
+
+            type(event) {
+                const input = event.target;
+                const caret = input.selectionStart ?? input.value.length;
+                const kept = input.value.slice(0, caret).replace(negative ? /[^\d-]/g : /\D/g, '').length;
+                const formatted = format(input.value);
+                input.value = formatted;
+
+                let position = 0;
+                for (let seen = 0; position < formatted.length && seen < kept; position++) {
+                    if (/[\d-]/.test(formatted[position])) seen++;
+                }
+                input.setSelectionRange(position, position);
+
+                const value = raw(formatted);
+                this.$wire.$set(name, value === '-' ? '' : value, false);
+                if (live) {
+                    clearTimeout(timer);
+                    timer = setTimeout(() => this.$wire.$commit(), debounce);
+                }
+            },
+        };
+    });
+
     Alpine.store('ui', {
         sidebarOpen: false,
         theme: storage.get('pabalu-theme', 'dark'),

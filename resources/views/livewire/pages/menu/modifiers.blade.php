@@ -237,7 +237,7 @@ new #[Layout('layouts.app')] #[Title('Modifier & Topping')] class extends Compon
                                     <x-input-error :messages="$errors->get('options.'.$i.'.name')" class="mt-1" />
                                 </div>
                                 <div>
-                                    <input type="number" wire:model="options.{{ $i }}.price" class="f-input" min="0" placeholder="Harga +" aria-label="Tambahan harga">
+                                    <x-money-input wire:model="options.{{ $i }}.price" placeholder="Harga +" aria-label="Tambahan harga" />
                                     <x-input-error :messages="$errors->get('options.'.$i.'.price')" class="mt-1" />
                                 </div>
                                 <label class="flex items-center gap-1.5 text-[12px] text-pb-sub pt-2.5" title="Tersedia">

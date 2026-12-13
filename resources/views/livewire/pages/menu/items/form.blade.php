@@ -391,7 +391,7 @@ new #[Layout('layouts.app')] class extends Component
                 </div>
                 <div>
                     <x-input-label for="price" value="Harga dasar (Rp)" />
-                    <x-text-input wire:model="price" id="price" type="number" min="0" step="500" required />
+                    <x-money-input wire:model="price" id="price" required />
                     <x-input-error :messages="$errors->get('price')" class="mt-1.5" />
                     <p class="f-hint">Berlaku di semua outlet, kecuali diatur khusus di bawah.</p>
                 </div>
@@ -434,7 +434,7 @@ new #[Layout('layouts.app')] class extends Component
                         <x-input-error :messages="$errors->get('variants.'.$i.'.name')" class="mt-1" />
                     </div>
                     <div>
-                        <input type="number" wire:model="variants.{{ $i }}.price_adjustment" class="f-input" step="500" aria-label="Selisih harga">
+                        <x-money-input wire:model="variants.{{ $i }}.price_adjustment" aria-label="Selisih harga" :negative="true" />
                         <x-input-error :messages="$errors->get('variants.'.$i.'.price_adjustment')" class="mt-1" />
                     </div>
                     <button type="button" wire:click="removeVariant({{ $i }})" class="icon-btn !w-9 !h-9" aria-label="Hapus varian"><i class="fa-solid fa-xmark"></i></button>
@@ -495,8 +495,8 @@ new #[Layout('layouts.app')] class extends Component
                             <td class="td-main">{{ $outlet->name }} <span class="text-[11px] text-pb-muted font-normal">{{ $outlet->code }}</span></td>
                             <td><input type="checkbox" wire:model="outletSettings.{{ $outlet->id }}.available" class="switch" aria-label="Dijual di {{ $outlet->name }}"></td>
                             <td>
-                                <input type="number" wire:model="outletSettings.{{ $outlet->id }}.price" min="0" step="500" class="f-input !py-1.5"
-                                       placeholder="{{ $price !== '' ? Money::plain((int) $price).' (dasar)' : 'Harga dasar' }}" aria-label="Harga di {{ $outlet->name }}">
+                                <x-money-input wire:model="outletSettings.{{ $outlet->id }}.price" class="!py-1.5"
+                                       placeholder="{{ $price !== '' ? Money::plain((int) $price).' (dasar)' : 'Harga dasar' }}" aria-label="Harga di {{ $outlet->name }}" />
                                 <x-input-error :messages="$errors->get('outletSettings.'.$outlet->id.'.price')" class="mt-1" />
                             </td>
                         </tr>

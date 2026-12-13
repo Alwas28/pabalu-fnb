@@ -271,12 +271,12 @@ new #[Layout('layouts.admin')] #[Title('Paket Langganan')] class extends Compone
                 @unless ($customPricing)
                     <div>
                         <x-input-label for="priceMonthly" value="Harga bulanan (Rp)" />
-                        <x-text-input wire:model="priceMonthly" id="priceMonthly" type="number" min="0" required />
+                        <x-money-input wire:model="priceMonthly" id="priceMonthly" required />
                         <x-input-error :messages="$errors->get('price_monthly')" class="mt-1.5" />
                     </div>
                     <div>
                         <x-input-label for="priceYearly" value="Harga tahunan (Rp, opsional)" />
-                        <x-text-input wire:model="priceYearly" id="priceYearly" type="number" min="0" placeholder="Tidak tersedia" />
+                        <x-money-input wire:model="priceYearly" id="priceYearly" placeholder="Tidak tersedia" />
                         <x-input-error :messages="$errors->get('price_yearly')" class="mt-1.5" />
                     </div>
                 @endunless

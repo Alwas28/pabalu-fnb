@@ -786,7 +786,7 @@ new #[Layout('layouts.app')] #[Title('Kasir')] class extends Component
         <div class="card-body flex flex-col gap-4">
             <div>
                 <x-input-label for="openingCash" value="Modal awal kas (Rp)" />
-                <x-text-input wire:model="openingCash" id="openingCash" type="number" min="0" placeholder="mis. 200000" required autofocus />
+                <x-money-input wire:model="openingCash" id="openingCash" placeholder="mis. 200.000" required autofocus />
                 <x-input-error :messages="array_merge($errors->get('opening_cash'), $errors->get('shift'))" class="mt-1.5" />
             </div>
             <x-primary-button class="self-start" wire:loading.attr="disabled" wire:target="openShift"><i class="fa-solid fa-door-open"></i>Buka Shift &amp; Mulai</x-primary-button>
@@ -1035,7 +1035,7 @@ new #[Layout('layouts.app')] #[Title('Kasir')] class extends Component
                                     <option value="{{ $type->value }}">{{ $type->label() }}</option>
                                 @endforeach
                             </select>
-                            <input type="number" wire:model.live.debounce.400ms="discountValue" min="0" class="f-input !py-1.5 !text-[12px]" placeholder="Nilai diskon" aria-label="Nilai diskon" @disabled($discountType === '')>
+                            <x-money-input wire:model.live.debounce.400ms="discountValue" class="!py-1.5 !text-[12px]" placeholder="Nilai diskon" aria-label="Nilai diskon" :disabled="$discountType === ''" :prefix="$discountType === 'percent' ? '%' : 'Rp'" />
                             <input type="text" wire:model="discountReason" class="f-input !py-1.5 !text-[12px] col-span-2" placeholder="Alasan diskon (dicatat)" aria-label="Alasan diskon">
                         </div>
                         <x-input-error :messages="$errors->get('discount_value')" />
@@ -1272,7 +1272,7 @@ new #[Layout('layouts.app')] #[Title('Kasir')] class extends Component
                                     <option value="{{ $method->value }}">{{ $method->label() }}</option>
                                 @endforeach
                             </select>
-                            <input type="number" wire:model.live.debounce.300ms="payments.{{ $i }}.amount" min="0" class="f-input font-bold" aria-label="Nominal">
+                            <x-money-input wire:model.live.debounce.300ms="payments.{{ $i }}.amount" class="font-bold" aria-label="Nominal" />
                             @if (count($payments) > 1)
                                 <button type="button" wire:click="removePayment({{ $i }})" class="icon-btn !w-10 !h-10" aria-label="Hapus pembayaran"><i class="fa-solid fa-xmark"></i></button>
                             @endif
