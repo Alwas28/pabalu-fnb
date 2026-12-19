@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\Pabalu\OutletPushController;
 use App\Http\Controllers\Api\Pabalu\OutletQuotaController;
 use App\Http\Controllers\Api\Pabalu\OutletStatusController;
+use App\Http\Controllers\Api\Pabalu\PlanController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\CustomerController;
 use App\Http\Controllers\Api\V1\MenuController;
@@ -26,6 +27,7 @@ use Illuminate\Support\Facades\Route;
 
 // Panggilan server-ke-server dari pabalu.id (bukan untuk aplikasi kasir).
 Route::prefix('pabalu')->name('api.pabalu.')->middleware([VerifyPabaluSyncSecret::class, 'throttle:120,1'])->group(function () {
+    Route::get('plans', PlanController::class)->name('plans');
     Route::get('outlet-quota', OutletQuotaController::class)->name('outlet-quota');
     Route::post('outlets', OutletPushController::class)->name('outlets.store');
     Route::patch('outlets/{pabaluOutletId}/status', OutletStatusController::class)
